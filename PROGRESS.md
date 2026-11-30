@@ -1,11 +1,11 @@
 # PROGRESS
 
 - 当前里程碑: M1
-- 当前任务: 6.1-7（ops/ matmul+relu kernel，进行中）
-- 已完成任务: 6.1-1 ~ 6.1-6
-- 阻塞/债务: [**重要：DCF Gen 隐私局限——Δ 公开时持钥方可逐层恢复 α_i，仅限功能验证/测试，M2 以标准构造(eprint 2018/707)重写 Gen**（网络封锁无法取原文，自推构造结构性冲突）；MP-SPDZ 对拍降级为全遍历+PBT（NCS 无 MP-SPDZ 且外网封锁）；NP H 用 AES-PRF 非 SHA（折衷记录）；check-self-contained.sh 未实现；clang 工具链 NCS 未装；PRG/DCF ct-grind/dudect 用例 M2 tests/ct/；AVX2 后端 M2；IKNP 批量优化 M2；截断受限域泄露面 M2 edBits 对比；乘法误差断言 M2；Z32 打包 M2]
-- 上次全量验收: 2026-11-30 M1-6.1-6 干净树 9500a94 NCS ctest 12/12 绿（主 agent 复核；DCF 全遍历~137万次 eval）
-- 文档版本: v1.2
+- 当前任务: 6.1-8（sim 仿真器 + MNIST LeNet 端到端 + 微基准框架，进行中）
+- 已完成任务: 6.1-1 ~ 6.1-7
+- 阻塞/债务: [重要：DCF Gen 隐私局限（Δ 公开可恢复 α_i，仅限功能验证，M2 以标准构造 eprint 2018/707 重写）；**"ot" matmul 后端 M1 实为 Beaver triple dealer 版（M2 换 IKNP 交互式 triple 生成，接口三不变）**；MP-SPDZ 对拍降级为全遍历+PBT；NP H=AES-PRF 非 SHA；check-self-contained.sh 未实现；clang 工具链 NCS 未装；PRG/DCF ct-grind/dudect 用例 M2 tests/ct/；AVX2 后端 M2；IKNP 批量优化 M2；截断受限域泄露面 M2 edBits 对比；乘法误差断言 M2；Z32 打包 M2；CostModel 占位 1.0 待 M2 校准；relu_fss DcfKey 拷贝 M2 零拷贝]
+- 上次全量验收: 2026-11-30 M1-6.1-7 干净树 3683fde NCS ctest 13/13 绿（主 agent 复核；**文档 v1.3：IBackendKernel 签名三项落地修订**）
+- 文档版本: v1.3（§5.3 IBackendKernel 修订：online 返回 Result、新增 bind()、指针计数）
 
 ## 决策日志
 - 2026-11-30: development-plan.md v1.0 冻结（外部评审 9 项必改已落实）；coding-standard.md v1.0 冻结。
