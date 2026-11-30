@@ -36,6 +36,11 @@ add_subdirectory(src)
 enable_testing()
 add_subdirectory(tests)
 
+# benchmarks/ 与 examples/（M1-6.1-8）：微基准与示例可执行——不进 ctest
+# （性能测试单独跑；examples 为独立演示——核心逻辑测试化副本在 tests/sim_test.cc）。
+add_subdirectory(benchmarks)
+add_subdirectory(examples)
+
 # ---- tools/check-*.sh 注册为 ctest 自定义测试 ----
 # 经 cmake -P 包装执行（跨平台找 bash；NCS 原生、Windows Git Bash 均可）。
 # 测试名与脚本名映射：check_random -> check-random.sh 等（下划线转连字符）。

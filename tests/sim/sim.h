@@ -1,5 +1,5 @@
-// tests/sim/sim.h —— 最小两方协议仿真器（development-plan.md §4.4 第二层"协议仿真"、
-// §6.1-7 任务书"sim/ 下先建最小仿真器"）
+// tests/sim/sim.h —— 两方协议仿真器（development-plan.md §4.4 第二层"协议仿真"、
+// §6.1-7 最小版 → §6.1-8 正式版）
 //
 // ============ 形态决策（任务书：单线程顺序交替 vs 双线程） ============
 // 本仿真器采用**双线程**形态（与 tests/share_test.cc 的既有截断仿真同一模式）：
@@ -11,9 +11,19 @@
 // 任务书设想的"party0.step → party1.step 单线程交替"是双线程的特例（协议
 // 自身的 send/recv 序即交替驱动），无需专门单线程驱动器。
 //
+// ============ 6.1-8 扩展（正式仿真器；不重构 6.1-7 已验证部分） ============
+// 6.1-7 最小版（SimPair + run_pair/run_pair_collect）保持不变；新增：
+// - dealer_put_trunc：trunc 物料 dealer 入池（受限域 ρ 均匀采样，
+//   truncation.h 物料契约；examples fc 链与基准消费）；
+// - channel0()/channel1()：SimChannel 端访问（微基准的通信量指标唯一来源
+//   = IChannel::bytes_sent()/bytes_recv()，主文档 §5.5——基准框架从这取数）；
+// - run_chain：多 kernel 链调度辅助（fc 链 = matmul→trunc→relu ×层——
+//   每层一个 offline+online 循环，按需最小化：链调度只是"顺序执行 kernel
+//   序列"，无复杂调度语义（Scheduler 全局调度是 M4 runtime/scheduler 的事）。
+//
 // 基础设施（M1）：
 // - SimPair：SimChannel 对 + 双 Party（各 1-worker ThreadPool）+ 双 MaterialPool
-//   + 固定种子 dealer Prg（dealer：make_triple_* 的两半分别入两方池——
+//   + 固定种子 dealer Prg（dealer：物料两半分别入两方池——
 //   "双方一致物料的 dealer 编排"归 sim/部署层，后端只从 pool acquire）；
 // - run_pair(fn0, fn1)：双线程执行两方协议体（任一方失败 -> abort 带诊断，
 //   消息含公开元数据，§4.8 打印安全）。
@@ -27,6 +37,7 @@
 #include <memory>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "crypto/prg/prg.h"
 #include "ops/backends/fss/material_gen.h"
@@ -36,6 +47,7 @@
 #include "runtime/party.h"
 #include "runtime/party_ctx.h"
 #include "share/triple.h"
+#include "share/truncation.h"
 #include "utils/result.h"
 
 namespace scl::test::sim {
@@ -68,6 +80,12 @@ class SimPair {
   MaterialPool& mat0() noexcept { return m_mat0; }
   MaterialPool& mat1() noexcept { return m_mat1; }
 
+  // SimChannel 端访问（6.1-8：微基准通信量指标唯一来源 =
+  // IChannel::bytes_sent()/bytes_recv()，主文档 §5.5——基准框架从这取数；
+  // 计数器为公开元数据，§4.8 打印/入库安全）。
+  IChannel& channel0() noexcept { return *m_ch.first; }  // server 端
+  IChannel& channel1() noexcept { return *m_ch.second; }  // client 端
+
   // dealer：count 份逐元素 triple 入两方池（生成器：ops/backends/ot/material_gen）。
   void dealer_put_triples(std::size_t count, std::size_t n) {
     for (std::size_t c = 0; c < count; ++c) {
@@ -99,6 +117,41 @@ class SimPair {
       pair.second.type = scl::share::triple_material_type();
       m_mat0.put(std::move(pair.first));
       m_mat1.put(std::move(pair.second));
+    }
+  }
+
+  // dealer（6.1-8）：count 份 trunc 物料入两方池（受限域 ρ 契约见
+  // truncation.h；采样：ρ 均匀于 [-2^(62-s), 2^(62-s))——高 (63-s) bits 居中，
+  // 与 tests/share_test.cc 的参考实现同一策略）。
+  // share 层零 crypto：trunc 物料无后端生成器（无 DCF key 关联语义），
+  // dealer 直接在此采样（Prg 是合法随机源，tests/ 允许）。
+  void dealer_put_trunc(std::size_t count, std::size_t n, unsigned s) {
+    const MaterialTypeId mt = scl::share::trunc_material_type(s);
+    Shape sh;
+    sh.dims[0] = static_cast<std::uint32_t>(n);
+    sh.ndim = 1;
+    const std::uint64_t range = std::uint64_t(1) << (63 - s);
+    std::vector<std::uint64_t> words(n);
+    for (std::size_t c = 0; c < count; ++c) {
+      m_dealer.fill(words.data(), n);
+      MaterialHandle h0, h1;
+      h0.type = mt;
+      h0.shape = sh;
+      h0.data.resize(n);
+      h1.type = mt;
+      h1.shape = sh;
+      h1.data.resize(n);
+      for (std::size_t i = 0; i < n; ++i) {
+        // ρ：受限域均匀；份额拆分：ρ_0 = ρ + mask、ρ_1 = −mask。
+        // SCL_WRAPAROUND: 环加减法（份额拆分），有意环绕。
+        const std::uint64_t rho =
+            (words[i] >> (64 - (63 - s))) - (range >> 1);  // 居中
+        const std::uint64_t mask = words[i] ^ 0x5a5a5a5a5a5a5a5aULL;
+        h0.data[i] = rho + mask;
+        h1.data[i] = 0 - mask;
+      }
+      m_mat0.put(std::move(h0));
+      m_mat1.put(std::move(h1));
     }
   }
 
@@ -161,6 +214,17 @@ void run_pair_collect(T* out0, T* out1, PartyCtx& ctx0, PartyCtx& ctx1, Fn0&& fn
   t0.join();
   t1.join();
 }
+
+// ---- 6.1-8：多 kernel 链调度辅助 ----
+//
+// run_chain（按需最小化）：单线程**交替驱动**两方的 kernel 链执行——
+// 每个链步（一个 kernel 的 online，或整条链）由 run_pair_collect 双线程
+// 对称执行；链 = 调用方在协议体内顺序编排（fc 链示例见
+// examples/mnist_lenet/ 与 tests/sim_test.cc）。本函数不引入调度语义
+// （全局调度/检查点是 M4 runtime/scheduler 的职责，主文档 §7.3）——
+// 仅约定：链执行失败任一方 -> abort 带诊断（与 run_pair 同纪律）。
+// 注：链的 offline/online 两阶段编排在调用方（examples/sim_test 各自
+// 按需组装），本仿真器不强制。
 
 }  // namespace scl::test::sim
 

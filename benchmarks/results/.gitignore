@@ -1,0 +1,4 @@
+# 基准结果文件不入库（SCHEMA.md §5）——保留样例 JSON（example_matmul.json）入库。
+*
+!example_matmul.json
+!.gitignore

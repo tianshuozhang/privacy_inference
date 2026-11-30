@@ -1,0 +1,23 @@
+{
+  "schema": "scl-bench/1.0",
+  "kind": "micro",
+  "environment": {
+    "host": "ncs-aarch64",
+    "arch": "aarch64",
+    "compiler": "gcc 10.3.1",
+    "build_type": "Release",
+    "timestamp_utc": "2026-11-30T00:00:00Z"
+  },
+  "records": [
+    {
+      "op": "matmul",
+      "backend": "ot",
+      "shape": "512x1024x512",
+      "iterations": 5,
+      "latency": {"e2e_ns": 0, "online_ns": 0, "offline_ns": 0},
+      "comm": {"online_bytes": 0, "offline_bytes": 0},
+      "security_level": "semi-honest",
+      "accuracy": {"kind": "exact-match", "max_abs_err": 0, "match_rate": 1.0}
+    }
+  ]
+}

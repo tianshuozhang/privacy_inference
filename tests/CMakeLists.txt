@@ -70,3 +70,13 @@ target_include_directories(ops_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
 target_compile_features(ops_test PRIVATE cxx_std_20)
 
 add_test(NAME ops_test COMMAND ops_test)
+
+# sim：dealer trunc 物料契约（受限域 ρ）+ fc 链端到端（LeNet fc 子链结构同型
+# 缩小版：matmul→trunc→bias→relu ×3 层，两方 SimPair 仿真 vs 明文 oracle
+# exact-match）（M1-6.1-8；examples/mnist_lenet 的核心逻辑测试化副本）
+add_executable(sim_test sim_test.cc)
+target_link_libraries(sim_test PRIVATE scl_ops scl_share scl_prg)
+target_include_directories(sim_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(sim_test PRIVATE cxx_std_20)
+
+add_test(NAME sim_test COMMAND sim_test)

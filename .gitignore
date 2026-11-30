@@ -14,6 +14,6 @@ Inference/**.dll
 Inference/**.aps
 training/__pycache__/
 **/__pycache__/
-
-
+# 生成的基准数据（examples/mnist_lenet/gen_data.py 产物——固定种子可离线复现，不入库）
+examples/mnist_lenet/lennet_fc_data.bin
 
