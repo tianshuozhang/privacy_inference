@@ -34,3 +34,12 @@ target_link_libraries(runtime_test PRIVATE scl_runtime)
 target_compile_features(runtime_test PRIVATE cxx_std_20)
 
 add_test(NAME runtime_test COMMAND runtime_test)
+
+# share：份额和重构 PBT（1000 次）、加/数乘对拍明文、截断双 Party 仿真
+# （SimChannel，1000 随机值 vs 明文算术右移）、量化往返、截断链误差、
+# AuthLevel/RingT 编译期 static_assert（M1-6.1-5）
+add_executable(share_test share_test.cc)
+target_link_libraries(share_test PRIVATE scl_share scl_prg)
+target_compile_features(share_test PRIVATE cxx_std_20)
+
+add_test(NAME share_test COMMAND share_test)

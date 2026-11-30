@@ -43,8 +43,8 @@
 
 | 函数 | 所在文件 | 状态 | ct-grind 用例 |
 |---|---|---|---|
-| truncation 协议核心 | src/share/truncation.h（待实现） | 占位 | 占位 |
-| A↔B 转换（edBits/daBits 路径） | src/share/convert.h（待实现） | 占位 | 占位 |
+| trunc_share（截断协议在线相位） | src/share/truncation.cpp | 已登记（**经分析无秘密参与分支，豁免 SCL_CT 标注**：全部分支仅作用于协议公开值 c（c = x + 2^s·ρ 互发后的公开和）、公开参数 s 与公开 party_id——SCL_CT_PUB 语义；份额载荷循环为直线无分支算术。CT 决策：不登记为 CT 要求对象——受限域 ρ 物料使 c 成为协议公开中间值，wrap 判断分支于公开值而非秘密，无侧信道面。安全性注记（c 泄露 x 低 s 位）见 truncation.h 头注，M2 edBits 路线对比时实证评估） | 无（无秘密参与分支——ct-grind 不适用，登记豁免理由备查） |
+| A↔B 转换（edBits/daBits 路径） | src/share/convert.h（待实现 [M2]） | 占位 | 占位 |
 
 ### 通用规则（自动纳入，无需逐个登记）
 

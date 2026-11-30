@@ -71,3 +71,18 @@ target_compile_features(scl_runtime PUBLIC cxx_std_20)
 if(UNIX AND NOT APPLE AND NOT WIN32)
   target_sources(scl_runtime PRIVATE runtime/tcp_channel.cpp)
 endif()
+
+# share：份额代数 + 截断协议 + 定点量化（development-plan.md §5.2 职责宪章、
+# §6.1-5）。arithmetic.h/auth.h header-only（模板 + tag 类型，无 TU）。
+# 依赖方向（§5.1 分层图）：runtime（Party/IChannel/MaterialPool 通信与物料）+
+# registry（MaterialTypeId/Shape 纯数据）+ utils。
+# **不 include crypto/**（check-deps 规则 2：share 禁 crypto/* 全部头——含 prg
+# 基础件；随机性经 MaterialPool 类型擦除获得，§5.1-4）。share 用 Result 不
+# throw（coding-standard §3：-fno-exceptions 仅 crypto/ 强制；本目标无异常
+# 路径，跟随 scl_runtime 一致传播链即可）。
+add_library(scl_share STATIC
+  share/truncation.cpp
+  share/quantize.cpp)
+target_link_libraries(scl_share PUBLIC scl_runtime scl_registry scl_utils)
+target_include_directories(scl_share PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(scl_share PUBLIC cxx_std_20)
