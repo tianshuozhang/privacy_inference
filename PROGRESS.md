@@ -1,13 +1,13 @@
 # PROGRESS
 
-- 当前里程碑: M1
-- 当前任务: 6.1-8（sim 仿真器 + MNIST LeNet 端到端 + 微基准框架，进行中）
-- 已完成任务: 6.1-1 ~ 6.1-7
-- 阻塞/债务: [重要：DCF Gen 隐私局限（Δ 公开可恢复 α_i，仅限功能验证，M2 以标准构造 eprint 2018/707 重写）；**"ot" matmul 后端 M1 实为 Beaver triple dealer 版（M2 换 IKNP 交互式 triple 生成，接口三不变）**；MP-SPDZ 对拍降级为全遍历+PBT；NP H=AES-PRF 非 SHA；check-self-contained.sh 未实现；clang 工具链 NCS 未装；PRG/DCF ct-grind/dudect 用例 M2 tests/ct/；AVX2 后端 M2；IKNP 批量优化 M2；截断受限域泄露面 M2 edBits 对比；乘法误差断言 M2；Z32 打包 M2；CostModel 占位 1.0 待 M2 校准；relu_fss DcfKey 拷贝 M2 零拷贝]
-- 上次全量验收: 2026-11-30 M1-6.1-7 干净树 3683fde NCS ctest 13/13 绿（主 agent 复核；**文档 v1.3：IBackendKernel 签名三项落地修订**）
+- 当前里程碑: M1（全部 9 项任务完成；**M1 里程碑验收待执行**：bench_relu n=10^6 长跑收尾 + 真实网络层批量验证（§10.7-1 里程碑级补齐）+ 验收标准核对（明文对拍全过/MNIST fc 链一致/LAN <1s 核心算子时延/微基准框架可用））
+- 已完成任务: 6.1-1 ~ 6.1-9（全部）
+- 阻塞/债务: [重要：DCF Gen 隐私局限（Δ 公开可恢复 α_i，仅限功能验证，M2 以标准构造 eprint 2018/707 重写）；"ot" matmul 后端 M1 实为 Beaver triple dealer 版（M2 换 IKNP 交互式生成）；MNIST 真数据未接入（合成数据）；LeNet conv/pool 未接入（M1 为 fc 子链）；legacy Lenet.py fc=800-500-10 变体差异；MP-SPDZ 对拍降级为全遍历+PBT；NP H=AES-PRF；check-self-contained.sh 未实现；clang 工具链 NCS 未装；ct-grind/dudect 用例 M2；AVX2 后端 M2；IKNP 批量优化 M2；截断受限域泄露面 M2 edBits 对比；乘法误差断言 M2；Z32 打包 M2；CostModel 占位 M2 校准；relu_fss DcfKey 拷贝 M2 零拷贝；online() malloc hook M2；bench schema network 字段（WAN/netem）M2 bump]
+- 上次全量验收: 2026-12-01 M1-6.1-9 SEAL v4.7.3 aarch64 编译+BFV 冒烟通过（中转流程固化 docs/seal-trybuild-m1.md）；6.1-8 ctest 14/14 绿
 - 文档版本: v1.3（§5.3 IBackendKernel 修订：online 返回 Result、新增 bind()、指针计数）
 
 ## 决策日志
+- 2026-11-30: 6.1-8 完成。schema 冻结：benchmarks/SCHEMA.md v1.0（"scl-bench/1.0"——字段：算子/后端/形状/时延三段/通信量两段（IChannel 计数器双方合计口径）/SecurityLevel/精度/迭代数/环境元数据；CSV 扁平化同字段；测量口径：steady_clock 中位数、预热 1+5 迭代、dealer 物料生成不计入时延、M1 SimChannel=loopback LAN 语义）。sim.h 扩展（不重构 6.1-7 部分）：dealer_put_trunc（受限域 ρ 均匀采样）、channel0()/channel1()（基准通信量取数口）。trunc 物料生成归 sim/ dealer（share 层零 crypto：trunc 无 DCF key 关联语义，无后端生成器——与 triple/relu 的后端生成器归属差异）。fc 链 bias 并入：加法份额化（P0 +bias、P1 +0），无交互。examples/mnist_lenet 独立可执行不进 ctest（核心逻辑测试化副本 = tests/sim_test.cc，LeNet fc 链缩小型 64-32-16-8）；bench 不进 ctest（性能测试单独跑）。TU 拉入锚（静态注册表）在 mnist_lenet/bench_* 落地（sim_test 初版遗漏致"backend not bound"——NCS 实测修复）。
 - 2026-11-30: development-plan.md v1.0 冻结（外部评审 9 项必改已落实）；coding-standard.md v1.0 冻结。
 - 2026-11-30: M2-M5 任务分解（§6.3-6.6）与多 Agent 编排协议（§10）已补齐，具备持续自主开发条件。
 - 2026-11-30: 文档升 v1.2（§10.4 串行模式等效条款 + §10.7 编排边界）；主 agent 开始按 §10 编排持续开发。
