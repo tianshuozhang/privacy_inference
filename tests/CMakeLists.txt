@@ -17,3 +17,11 @@ target_link_libraries(registry_test PRIVATE scl_registry)
 target_compile_features(registry_test PRIVATE cxx_std_20)
 
 add_test(NAME registry_test COMMAND registry_test)
+
+# prg：NIST KAT（FIPS-197 C.1 + SP 800-38A F.5.1）、重放/续流/异种子、
+# derive_child 隔离、NEON vs ref 对拍（aarch64）、SecureBuffer 擦除（M1-6.1-3）
+add_executable(prg_test prg_test.cc)
+target_link_libraries(prg_test PRIVATE scl_prg)
+target_compile_features(prg_test PRIVATE cxx_std_20)
+
+add_test(NAME prg_test COMMAND prg_test)

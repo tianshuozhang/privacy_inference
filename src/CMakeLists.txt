@@ -29,3 +29,22 @@ add_library(scl_registry STATIC
 target_link_libraries(scl_registry PUBLIC scl_utils)
 target_include_directories(scl_registry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_registry PUBLIC cxx_std_20)
+
+# crypto/prg：AES-CTR PRG（development-plan.md §6.1-3）。
+# crypto/ 目标额外 -fno-exceptions（coding-standard §3）；
+# aes_neon.cpp 在 aarch64 上启用 CE（+crypto+crc 编译特性），x86 编译为空 TU。
+add_library(scl_prg STATIC
+  crypto/prg/aes_ref.cpp
+  crypto/prg/aes_neon.cpp
+  crypto/prg/prg.cpp)
+target_link_libraries(scl_prg PUBLIC scl_utils)
+target_include_directories(scl_prg PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(scl_prg PUBLIC cxx_std_20)
+target_compile_options(scl_prg PUBLIC -fno-exceptions)
+# aarch64：ARM Cryptography Extensions（vaeseq_u8/vaesmcq_u8）。
+# 编译特性（而非裸 -march）表达：仅在 aarch64 目标上启用（x86 上 aes_neon.cpp 为空）。
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|ARM64")
+  target_compile_features(scl_prg PRIVATE cxx_std_20)
+  set_source_files_properties(crypto/prg/aes_neon.cpp PROPERTIES
+    COMPILE_OPTIONS "-march=armv8-a+crypto")
+endif()

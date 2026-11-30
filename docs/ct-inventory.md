@@ -16,11 +16,14 @@
 
 | 函数 | 所在文件 | 状态 | ct-grind 用例 |
 |---|---|---|---|
-| AES 单块加密（参考实现） | src/crypto/prg/（待实现） | 占位 | 占位 |
-| AES-CTR 批量展开 | src/crypto/prg/（待实现） | 占位 | 占位 |
-| AES-NI/NEON 后端单块 | src/crypto/prg/（待实现） | 占位 | 占位 |
+| aes128_encrypt_block_ref（AES-128 单块，参考实现） | src/crypto/prg/aes_ref.cpp | 已登记（**参考实现：CT 未硬件验证，oracle 用途**；S-box 查表以密钥派生状态索引寻址，完整 CT 验证由 NEON 版承担） | tests/ct/（待 6.1-3 后续补 valgrind ct-grind 用例） |
+| aes128_ctr_xor_ref（AES-CTR 多块，参考实现） | src/crypto/prg/aes_ref.cpp | 已登记（同上：参考实现 oracle 用途，CT 未硬件验证） | tests/ct/（待补） |
+| aes128_encrypt_block_neon（NEON 单块，ARM CE） | src/crypto/prg/aes_neon.cpp | 已登记（**CT 完整验证对象**：AES 轮函数由 CE 指令完成，无查表） | tests/ct/（待补） |
+| aes128_ctr_xor_neon（NEON CTR 多块） | src/crypto/prg/aes_neon.cpp | 已登记（CT 完整验证对象） | tests/ct/（待补） |
+| Prg::fill（CTR 批量展开，运行时分发） | src/crypto/prg/prg.cpp | 已登记（分发外壳：构造时一次决策 §7.2；秘密路径在上述后端内） | tests/ct/（待补） |
 
 > 注：PRG 的密钥参与分支/查表寻址是核心 CT 面；计数器输入为公开值（计数器域按线程/实例划分，coding-standard §6.1）。
+> 参考实现（aes_ref）按 §P6 永久保留为正确性 oracle：其 S-box 查表路径的缓存侧信道面**如实声明不做硬件级 CT 验证**；生产性能路径（NEON，M2 加 AVX2）承担完整 CT 验证义务（ct-grind/dudect 用例落地时登记于本表）。
 
 ### crypto/fss —— eval_* 系列（Eval 输入含秘密）
 
