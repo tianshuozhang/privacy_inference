@@ -1,10 +1,10 @@
 # PROGRESS
 
 - 当前里程碑: M1
-- 当前任务: 6.1-5（share/，进行中）
-- 已完成任务: 6.1-1、6.1-2、6.1-3、6.1-4
-- 阻塞/债务: [次要：check-self-contained.sh 未实现；clang 工具链 NCS 未装；PRG ct-grind/dudect 用例 6.1-5 前补；AVX2 后端 M2；AESE=SR(SB(a^b)) 语义已注释；Scheduler/prefetch/stats 占位 M2]
-- 上次全量验收: 2026-11-30 M1-6.1-4 干净树 20115e0 NCS ctest 9/9 绿（主 agent 复核；TcpChannel 烟测过）
+- 当前任务: 6.1-6（crypto/ot+fss，进行中）
+- 已完成任务: 6.1-1、6.1-2、6.1-3、6.1-4、6.1-5
+- 阻塞/债务: [次要：check-self-contained.sh 未实现；clang 工具链 NCS 未装；PRG ct-grind/dudect 用例待补；AVX2 后端 M2；Scheduler/prefetch/stats 占位 M2；**截断受限域泄露面（低s位+~1bit）M2 edBits 对比后择优**；乘法误差断言 M2 kernel 时补；Z32 打包 M2]
+- 上次全量验收: 2026-11-30 M1-6.1-5 干净树 5a9f3eb NCS ctest 10/10 绿（主 agent 复核）
 - 文档版本: v1.2
 
 ## 决策日志
