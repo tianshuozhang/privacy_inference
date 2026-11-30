@@ -9,9 +9,15 @@
 #   3. ops/ 横向禁依赖：ops/matmul 不得 include ops/relu|conv|pool|transformer，
 #      反之亦同（算子组合只发生在 api/ 层或用户代码）；
 #   4. runtime/ 不得 include share/ops/api 的头；
-#   5. api/ 不得 include crypto/ 具体协议头之外的下层限制——本脚本只查上述 1-4。
+#   5. registry/ 零上层依赖：只允许标准库与 utils 头（utils 与 registry 同为
+#      中性基础层，M1-6.1-2 依赖决策）；禁 include crypto/share/ops/runtime/api。
+#   6. utils/ 同为中性基础层：禁 include crypto/share/ops/runtime/api/registry
+#      之外任何模块头（当前 utils 零库内依赖，出现任何 src 层头即违规）。
 #
-# include 识别：#include "scl/..." 形式（库内统一 scl/ 前缀 include）。
+# include 识别：#include "..." 形式的库内相对 include（include 根 = src/，
+# M1-6.1-2 定稿：include 路径与 src/ 目录结构一致，"utils/result.h" 等；
+# coding-standard §2.2 的 scl/ 前缀为未来 install 前缀，安装时映射——
+# 本脚本按首段路径识别层级归属）。标准库/第三方 <...> 不检查。
 # legacy/ 与 tools/ 不在检查范围。
 #
 # 用法：tools/check-deps.sh [仓库根目录]
@@ -22,20 +28,20 @@ REPO_ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 
 fail_count=0
 
-# 辅助：列出 dir 下所有源文件 include 的 "scl/..." 头
+# 辅助：列出 dir 下所有源文件 include 的库内 "..." 头（相对 src/ 根）
 includes_in() {
   local dir_abs="$1"
   [ -d "$dir_abs" ] || return 0
   find "$dir_abs" -type f \( -name '*.h' -o -name '*.cc' -o -name '*.cpp' \) -print0 |
-    xargs -0 -r grep -hE '^\s*#\s*include\s+"scl/' 2>/dev/null |
-    sed -E 's/.*#include\s+"scl\/([^"]+)".*/\1/' | sort -u
+    xargs -0 -r grep -hE '^\s*#\s*include\s+"' 2>/dev/null |
+    sed -E 's/.*#include\s+"([^"]+)".*/\1/' | sort -u
 }
 
 # 规则 1：crypto/ 禁上层头（share/ops/runtime/api）
 while IFS= read -r inc; do
   case "$inc" in
     share/*|ops/*|runtime/*|api/*)
-      echo "check-deps: FAIL: crypto -> $inc（§5.1-3：crypto 零上层依赖，仅 registry 与同层 crypto 头）" >&2
+      echo "check-deps: FAIL: crypto -> $inc（§5.1-3：crypto 零上层依赖，仅 registry/utils 与同层 crypto 头）" >&2
       fail_count=$((fail_count + 1))
       ;;
   esac
@@ -76,6 +82,32 @@ while IFS= read -r inc; do
       ;;
   esac
 done < <(includes_in "$REPO_ROOT/src/runtime")
+
+# 规则 5：registry/ 零上层依赖（只许标准库与 utils 头；utils 为中性基础层；
+# registry/* 同目录头合法——registry 内部实现文件）
+while IFS= read -r inc; do
+  case "$inc" in
+    utils/*|registry/*)
+      ;;
+    *)
+      echo "check-deps: FAIL: registry -> $inc（registry 零上层依赖，M1-6.1-2：只允许标准库与 utils 头）" >&2
+      fail_count=$((fail_count + 1))
+      ;;
+  esac
+done < <(includes_in "$REPO_ROOT/src/registry")
+
+# 规则 6：utils/ 中性基础层（零库内依赖；utils/* 同目录头 = 自身实现头，
+# 合法——其余任何 src 层头违规）
+while IFS= read -r inc; do
+  case "$inc" in
+    utils/*)
+      ;;
+    *)
+      echo "check-deps: FAIL: utils -> $inc（utils 为中性基础层，零库内依赖）" >&2
+      fail_count=$((fail_count + 1))
+      ;;
+  esac
+done < <(includes_in "$REPO_ROOT/src/utils")
 
 if [ "$fail_count" -gt 0 ]; then
   echo "check-deps: $fail_count 处依赖方向违规" >&2

@@ -1,14 +1,16 @@
-# src/ 构建占位（development-plan.md §5.4）
+# src/ 构建（development-plan.md §5.4）
 #
-# M1-6.1-1 只落 utils（result/secure_wipe）；registry/crypto/share/ops/runtime/api
-# 由后续任务（§6.1-2..7）逐个接入。
+# M1-6.1-1 落 utils（result/secure_wipe）；M1-6.1-2 落 registry（backend/material）；
+# crypto/share/ops/runtime/api 由后续任务（§6.1-3..7）逐个接入。
 #
 # crypto/ 接入时（§6.1-3 起）追加：
 #   target_compile_options(scl_crypto PUBLIC -fno-exceptions)
 #   （coding-standard §3：crypto/ 目录额外 -fno-exceptions）
 
-# 库级 include 路径：src/ 为根，库内 include 统一 "scl/..." 前缀——
-# 依赖方向检查脚本（tools/check-deps.sh）按此前缀识别。
+# 库级 include 路径：src/ 为 include 根（M1-6.1-2 定稿），库内 include 与目录
+# 结构一致："utils/result.h"、"registry/backend.h"……（coding-standard §2.2 的
+# scl/ 前缀为未来 install 前缀，安装时映射）。依赖方向检查脚本按头文件首段
+# （utils/registry/crypto/share/ops/runtime/api）识别层级归属。
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 
 # utils：安全擦除实现（header-only 部分：result.h；secure_wipe 需要 .cpp）
@@ -16,3 +18,14 @@ add_library(scl_utils STATIC
   utils/secure_wipe.cpp)
 target_include_directories(scl_utils PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_utils PUBLIC cxx_std_20)
+
+# registry：纯数据类型 + 注册表（development-plan.md §5.3 机制一/三、§6.1-2）。
+# 零上层依赖：只 include 标准库与 utils（中性基础层，任务 6.1-2 依赖决策）。
+# registry 用 Result 无 throw，不额外 -fno-exceptions（coding-standard §3：
+# 仅 crypto/ 强制；编译器基线见顶层 CMakeLists）。
+add_library(scl_registry STATIC
+  registry/backend.cpp
+  registry/material.cpp)
+target_link_libraries(scl_registry PUBLIC scl_utils)
+target_include_directories(scl_registry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(scl_registry PUBLIC cxx_std_20)

@@ -9,3 +9,11 @@ target_link_libraries(smoke_test PRIVATE scl_utils)
 target_compile_features(smoke_test PRIVATE cxx_std_20)
 
 add_test(NAME smoke_test COMMAND smoke_test)
+
+# registry：注册/查询/冲突/list_backends/MaterialTypeId/Shape/MaterialHandle
+# move 零化语义/IMaterialSource 接口（M1-6.1-2）
+add_executable(registry_test registry_test.cc)
+target_link_libraries(registry_test PRIVATE scl_registry)
+target_compile_features(registry_test PRIVATE cxx_std_20)
+
+add_test(NAME registry_test COMMAND registry_test)
