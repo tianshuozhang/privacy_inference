@@ -25,3 +25,12 @@ target_link_libraries(prg_test PRIVATE scl_prg)
 target_compile_features(prg_test PRIVATE cxx_std_20)
 
 add_test(NAME prg_test COMMAND prg_test)
+
+# runtime：SimChannel 双向收发+字节计数（PBT 属性）、MaterialPool put/acquire/
+# 短缺/shape 匹配、LocalMaterialSource+generator 注册、线程池 par_for 并行
+# 正确性+worker Prg 流不重叠、make_party 组装（M1-6.1-4）
+add_executable(runtime_test runtime_test.cc)
+target_link_libraries(runtime_test PRIVATE scl_runtime)
+target_compile_features(runtime_test PRIVATE cxx_std_20)
+
+add_test(NAME runtime_test COMMAND runtime_test)

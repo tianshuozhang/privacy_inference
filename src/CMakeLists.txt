@@ -48,3 +48,26 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|ARM64")
   set_source_files_properties(crypto/prg/aes_neon.cpp PROPERTIES
     COMPILE_OPTIONS "-march=armv8-a+crypto")
 endif()
+
+# runtime：角色/通信/物料池/线程池（development-plan.md §6.1-4、§5.2 职责宪章）。
+# 依赖方向（§5.1 分层图）：crypto/prg（仅基础件）+ registry + utils。
+# runtime 用 Result 不 throw，无 throw 代码（coding-standard §3：-fno-exceptions
+# 仅 crypto/ 强制；scl_prg 的 PUBLIC -fno-exceptions 经链接传播会作用于
+# runtime TU——runtime 不依赖异常但也不要求禁用（std::vector 等标准库部件
+# 失败路径经 abort 而非异常的 -fno-exceptions 语义下同样成立），此处不
+# 覆盖回滚：跟随 scl_prg 的一致禁用（简化传播链，异常路径本就不存在）。
+add_library(scl_runtime STATIC
+  runtime/channel.cpp
+  runtime/material.cpp
+  runtime/party.cpp
+  runtime/thread_pool.cpp)
+target_link_libraries(scl_runtime PUBLIC scl_prg scl_registry scl_utils)
+target_include_directories(scl_runtime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(scl_runtime PUBLIC cxx_std_20)
+
+# TcpChannel：POSIX socket，仅 Linux 构建（本地 Windows 不编译该 TU；
+# NCS aarch64 Linux 编译——任务注记）。UNIX 且非 Apple（macOS 传散语义未验证，
+# 一并排除）。
+if(UNIX AND NOT APPLE AND NOT WIN32)
+  target_sources(scl_runtime PRIVATE runtime/tcp_channel.cpp)
+endif()
