@@ -54,6 +54,8 @@ namespace {
 
 // ---- 测试用 kernel 实现（仅验证注册表机制，协议语义无关）----
 // meta() 返回构造时给定的 meta（真实 kernel 的 meta 即注册的自描述）。
+// online 签名随 M1-6.1-7 的接口修订：Result<std::vector<Share>>（§5.5 错误
+// 处理；registry/backend.h 头注"M1-6.1-7 落地修订"）。
 class DummyKernel final : public scl::IBackendKernel {
  public:
   explicit DummyKernel(scl::BackendMeta m) : m_meta(std::move(m)) {}
@@ -62,9 +64,9 @@ class DummyKernel final : public scl::IBackendKernel {
     return scl::Status::ok();
   }
 
-  std::vector<scl::Share> online(scl::PartyCtx&, const scl::InputArg*,
-                                 std::size_t) override {
-    return {};
+  scl::Result<std::vector<scl::Share>> online(scl::PartyCtx&, const scl::InputArg*,
+                                               std::size_t) override {
+    return scl::Result<std::vector<scl::Share>>::ok({});
   }
 
   scl::BackendMeta meta() const override { return m_meta; }

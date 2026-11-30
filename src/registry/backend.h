@@ -95,17 +95,35 @@ struct BackendMeta {
 //   online(PartyCtx&, const InputArg* args, std::size_t n)
 // （指针 + 计数；理由：接口边界本就需要类型擦除，指针长度显式可 grep，
 // 不把 gsl 依赖引入中性层；M3 统一评估 span 接入后再迁移）。
+//
+// M1-6.1-7 落地修订（两项，报告声明）：
+// 1. online 返回 Result<std::vector<Share>>（原 std::vector<Share> 无错误
+//    通道——协议经 IChannel 的可预期失败（kChannelClosed/kMaterialShortage）
+//    无法上报；§5.5 错误处理"全部用 Result<T>"）；
+// 2. 新增虚函数 bind(const void* params)：工厂无参（BackendFactory 契约），
+//    kernel 需要算子形状等构造参数——经 bind 以类型擦除（registry 不能
+//    include 各算子的 params 类型）传递，默认实现拒绝（未绑定 kernel 的
+//    offline/online 返回 kUnsupported）。params 指向调用方栈上对象，
+//    bind 调用内完成拷贝（生命周期契约）。
 class IBackendKernel {
  public:
   virtual ~IBackendKernel() = default;
+
+  // 参数绑定（工厂构造后、offline 前；实现拷贝所需参数）。
+  // params：算子特定参数结构指针（如 ops::MatMulShape——实现侧 down cast；
+  // 不匹配返回 kInvalidArgument）。默认实现：无参后端无需绑定。
+  [[nodiscard]] virtual Status bind(const void* /*params*/) {
+    return Status::ok();
+  }
 
   // 离线阶段：输入无关的预处理（物料生成经 MaterialPool）。
   virtual Status offline(PartyCtx& /*ctx*/, MaterialPool& /*pool*/) = 0;
 
   // 在线阶段：多输入 + 输入形态描述（InputArg 携带 InputKind，
-  // 主文档 §5.5 冻结签名）。返回输出份额列表。
-  virtual std::vector<Share> online(PartyCtx& /*ctx*/, const InputArg* /*args*/,
-                                    std::size_t /*n*/) = 0;
+  // 主文档 §5.5 冻结签名）。返回输出份额列表（单输出 kernel 为
+  // 单元素 vector；Result：§5.5 错误处理）。
+  [[nodiscard]] virtual Result<std::vector<Share>> online(
+      PartyCtx& /*ctx*/, const InputArg* /*args*/, std::size_t /*n*/) = 0;
 
   virtual BackendMeta meta() const = 0;
 };
@@ -152,24 +170,28 @@ void reset_registry_for_test();
 // 宏无法直接约束使用位置（static_assert 无法检测翻译单元类型），以下以
 // 命名约束 + 注释声明：违规使用由 review + tools/check-deps.sh 家族检查。
 //
-// 用法（ops/backends/he/he_matmul.cc）：
-//   REGISTER_BACKEND("matmul", "he", HeMatMulBackend)
+// 用法（ops/backends/ot/matmul_ot.cpp）：
+//   SCL_REGISTER_BACKEND("matmul", "ot", MatMulOtBackend)
 //
-// 展开为静态存储期自注册对象：构造时调用 scl::register_backend（重复 id
-// abort 带诊断，§5.1 panic 白名单）。
-#define SCL_REGISTER_BACKEND(op, proto, Class)                                    \
-  namespace {                                                                     \
-  struct SclAutoRegister_##op##_##proto {                                         \
-    SclAutoRegister_##op##_##proto() {                                            \
-      ::scl::BackendMeta scl_meta;                                                \
-      scl_meta.id = ::scl::BackendId{#op, #proto};                               \
-      /* SecurityLevel/auth_compat 由实现方在此后追加赋值（默认 SemiHonest */      \
-      /* 不会静默降级——默认即 M1 基线；M4 起注册处必须显式声明） */                 \
-      ::scl::register_backend(std::move(scl_meta), []() -> ::scl::IBackendKernel* { \
-        return new (Class)();                                                     \
-      });                                                                          \
-    }                                                                               \
-  } scl_auto_register_##op##_##proto;                                              \
+// 实现注记（M1-6.1-7 NCS 实测修正）：op/proto 是**字符串字面量**（BackendId
+// 的 std::string 字段构造需要），不能参与 ## token 拼接（"..." 不是有效
+// preprocessing token）——自注册对象的唯一名改用 __LINE__ 拼接（同 TU 内
+// 一次注册一行，唯一性足够；跨 TU 在匿名 namespace 内隔离）。
+//
+// SecurityLevel/auth_compat 由实现方在 Class::meta() 返回（注册时的
+// BackendMeta.security 默认 SemiHonest——默认即 M1 基线不会静默降级；M4 起
+// 注册处必须显式声明：见下方 TODO 扩展点（M4 增加带 meta 的注册宏变体））。
+#define SCL_REGISTER_BACKEND(op, proto, Class)                                           \
+  namespace {                                                                            \
+  struct SclAutoRegister_##__LINE__ {                                                   \
+    SclAutoRegister_##__LINE__() {                                                       \
+      ::scl::BackendMeta scl_meta;                                                       \
+      scl_meta.id = ::scl::BackendId{op, proto};                                         \
+      ::scl::register_backend(std::move(scl_meta), []() -> ::scl::IBackendKernel* {      \
+        return new Class();                                                              \
+      });                                                                                \
+    }                                                                                    \
+  } scl_auto_register_##__LINE__;                                                        \
   }  // namespace
 // 注意：宏名 REGISTER_BACKEND 是主文档 §5.3 冻结名，带 SCL_ 前缀落地
 // （coding-standard §2.1：宏必须带 SCL_ 前缀）。文档名与代码名映射记录于

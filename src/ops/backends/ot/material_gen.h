@@ -1,0 +1,35 @@
+// ops/backends/ot/material_gen.h —— Beaver 三元组物料生成器（ot 后端的物料源）
+// （development-plan.md §6.1-7、§5.1-2 后端层 include crypto 合法）
+//
+// ============ 依赖归属决策（M1-6.1-7，报告声明） ============
+// 物料生成器（需要 Prg）放 ops/backends/ot/（后端层）：share/ 禁 crypto/*
+// （check-deps 规则 2 字面规则）；"ot 后端的物料从哪来"语义归属 ot 后端。
+// 生成器为 dealer 式（返回两半，调用方分别入两方池）——双方一致 triple 的
+// 生成必然 dealer/交互式（双方独立 PRG 无法生成一致秘密 A），M2 替换为
+// IKNP-based 交互式生成（本接口/在线协议/物料布局三不变——"ot" 后端名
+// 完整语义的落地路径）。
+#ifndef SCL_OPS_BACKENDS_OT_MATERIAL_GEN_H_
+#define SCL_OPS_BACKENDS_OT_MATERIAL_GEN_H_
+
+#include <cstddef>
+#include <cstdint>
+#include <utility>
+
+#include "crypto/prg/prg.h"
+#include "registry/material.h"
+#include "utils/secure_wipe.h"
+
+namespace scl::ops::backends {
+
+// 生成一对逐元素 triple 物料份额（契约见 share/triple.h；dealer 式两半）。
+// n：标量 triple 组数。
+std::pair<MaterialHandle, MaterialHandle> make_triple_pair(
+    scl::crypto::prg::Prg& prg, std::size_t n);
+
+// 生成一对矩阵 triple 物料份额（C = A·B 矩阵积；[A(MK); B(KN); C(MN)] 行主序）。
+std::pair<MaterialHandle, MaterialHandle> make_triple_matmul(
+    scl::crypto::prg::Prg& prg, std::uint32_t m, std::uint32_t k, std::uint32_t n);
+
+}  // namespace scl::ops::backends
+
+#endif  // SCL_OPS_BACKENDS_OT_MATERIAL_GEN_H_

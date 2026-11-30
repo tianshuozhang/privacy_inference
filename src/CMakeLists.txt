@@ -82,8 +82,9 @@ endif()
 # 路径，跟随 scl_runtime 一致传播链即可）。
 add_library(scl_share STATIC
   share/truncation.cpp
-  share/quantize.cpp)
-target_link_libraries(scl_share PUBLIC scl_runtime scl_registry scl_utils)
+  share/quantize.cpp
+  share/triple.cpp)
+target_link_libraries(scl_share PUBLIC scl_runtime scl_registry scl_fss scl_utils)
 target_include_directories(scl_share PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_share PUBLIC cxx_std_20)
 
@@ -112,3 +113,32 @@ target_link_libraries(scl_fss PUBLIC scl_prg scl_utils)
 target_include_directories(scl_fss PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_fss PUBLIC cxx_std_20)
 target_compile_options(scl_fss PUBLIC -fno-exceptions)
+
+# ops：算子 kernel 壳（matmul/relu）+ 后端实现（development-plan.md §6.1-7、§5.1）。
+# 依赖方向（§5.1）：壳（ops/matmul、ops/relu）include registry/share/runtime——
+# 不 include crypto 任何头（check-deps 规则 1 家族；ops 壳零 crypto 接触）；
+# 后端（ops/backends/ot、ops/backends/fss）include crypto/<proto> 合法
+# （§5.1-2：后端实现放 ops/backends/<proto>/，include crypto 头是向下依赖）。
+# 注：M1 的 ot 后端（Beaver triple 版）零 crypto 直依赖——backends 目标挂
+# scl_fss（relu_fss.cpp include crypto/fss/dcf.h）；M2 的 IKNP triple source
+# 接入 scl_ot。
+# 静态注册（SCL_REGISTER_BACKEND）在后端 .cpp——静态链接下测试/用户目标必须
+# 链接 scl_ops_backends（否则链接器丢弃未引用 TU 的自注册对象——
+# scl_ops PUBLIC 传递 backends 依赖，用户只链 scl_ops 即取得全部后端注册）。
+# material_gen：物料生成器（Beaver triple / ReLU 关联物料——依赖决策见各
+# material_gen.h 头注：生成侧归后端层，share/ 只留纯数据契约）。
+add_library(scl_ops_backends STATIC
+  ops/backends/ot/matmul_ot.cpp
+  ops/backends/ot/material_gen.cpp
+  ops/backends/fss/relu_fss.cpp
+  ops/backends/fss/material_gen.cpp)
+target_link_libraries(scl_ops_backends PUBLIC scl_share scl_fss scl_runtime scl_registry scl_utils)
+target_include_directories(scl_ops_backends PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(scl_ops_backends PUBLIC cxx_std_20)
+
+add_library(scl_ops STATIC
+  ops/matmul/matmul.cpp
+  ops/relu/relu.cpp)
+target_link_libraries(scl_ops PUBLIC scl_ops_backends scl_share scl_runtime scl_registry scl_utils)
+target_include_directories(scl_ops PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(scl_ops PUBLIC cxx_std_20)

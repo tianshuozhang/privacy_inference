@@ -1,6 +1,6 @@
 # SecureComputeLib 开发文档
 
-**版本**：v1.2（v1.1 基础上增补 §10.7 编排边界与串行模式条款，无架构变更）
+**版本**：v1.3（v1.2 基础上按 §0 流程落地修订 §5.3 IBackendKernel 签名三项：online 返回 Result、新增 bind()、指针计数代替 span——M1-6.1-7 NCS 实测驱动的必要修订，理由见 §5.3 注记）
 **日期**：2026-11-30
 **评审记录**：v0.2 经独立架构评审（MPC 系统架构师角色），按"必须修改的最小集合"9 项全部落实，缺陷 #1~#11 已修复或显式标注；v1.0 冻结，据此编码。
 **状态**：已冻结 → **严格按照本文档编码**，任何偏离须先改文档再改代码（文档驱动开发）
@@ -216,12 +216,13 @@ struct BackendMeta {
 class IBackendKernel {
 public:
   virtual ~IBackendKernel() = default;
-  virtual void offline(PartyCtx&, MaterialPool&) = 0;
+  virtual Status bind(const void* params) = 0;   // [v1.3 修订] 工厂无参契约与形状绑定的桥（类型擦除传递，bind 内完成拷贝；默认实现无参后端返回 ok）
+  virtual Status offline(PartyCtx&, MaterialPool&) = 0;   // [v1.3 修订] Status（§5.5 全部用 Result）
   // 多输入 + 输入形态描述（share / 本方明文 / 公开常量）：
-  virtual std::vector<Share> online(PartyCtx&, gsl::span<const InputArg>) = 0;
+  virtual Result<std::vector<Share>> online(PartyCtx&, const InputArg* args, std::size_t n) = 0;  // [v1.3 修订] 返回 Result（错误通道）+ 指针计数（registry 零依赖不引 gsl；M3 评估 span）
   virtual BackendMeta meta() const = 0;
 };
-REGISTER_BACKEND("matmul", "he", HeMatMulBackend);   // 静态注册宏
+REGISTER_BACKEND("matmul", "he", HeMatMulBackend);   // 静态注册宏（字符串字面量不可 ## 拼接：自注册对象唯一名用 __LINE__）
 ```
 - 新增协议后端 = `ops/backends/mymul/` 新文件 + `REGISTER_BACKEND`，不改任何现有代码（开闭原则）；
 - 注册表支持运行时枚举全部后端（`list_backends("matmul")`），benchmark 框架自动遍历；

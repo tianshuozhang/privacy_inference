@@ -101,7 +101,10 @@ public:
   bool is_err() const noexcept { return !is_ok_; }
 
   // ok 态取值；err 态是编程错误（assert + abort）。
-  T& value() noexcept {
+  // ref-qualifier 全集（M1-6.1-7 NCS 实测修正）：&& 重载给 SCL_TRY 等
+  // 移动语义消费路径取 T&&（move-only 类型如 AdditiveShare 的赋值需要）；
+  // &/const& 维持既有左值语义。
+  T& value() & noexcept {
     assert(is_ok_ && "Result::value() called on err state");
     if (!is_ok_) {
       std::abort();
@@ -109,12 +112,20 @@ public:
     return storage_.value;
   }
 
-  const T& value() const noexcept {
+  const T& value() const & noexcept {
     assert(is_ok_ && "Result::value() called on err state");
     if (!is_ok_) {
       std::abort();
     }
     return storage_.value;
+  }
+
+  T&& value() && noexcept {
+    assert(is_ok_ && "Result::value() called on err state");
+    if (!is_ok_) {
+      std::abort();
+    }
+    return std::move(storage_.value);
   }
 
   // err 态取错误（拷贝；避免调用方持有内部引用后继续操作本对象）；

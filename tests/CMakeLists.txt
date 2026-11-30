@@ -59,3 +59,14 @@ target_link_libraries(fss_test PRIVATE scl_fss scl_prg)
 target_compile_features(fss_test PRIVATE cxx_std_20)
 
 add_test(NAME fss_test COMMAND fss_test)
+
+# ops：注册表集成（list/meta/SecurityLevel）、matmul 明文对拍（W 份额/明文
+# 两形态）、relu 对拍（负/零/正/边界 + PBT 100）、mini 网络层链
+# （matmul→trunc→relu 对拍）、物料不足错误路径、定点 headroom（M1-6.1-7；
+# 验证三层门第一/二层：明文对拍 + sim 协议仿真）
+add_executable(ops_test ops_test.cc)
+target_link_libraries(ops_test PRIVATE scl_ops scl_share scl_prg)
+target_include_directories(ops_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(ops_test PRIVATE cxx_std_20)
+
+add_test(NAME ops_test COMMAND ops_test)
