@@ -1,10 +1,10 @@
 # PROGRESS
 
 - 当前里程碑: M1
-- 当前任务: 6.1-6（crypto/ot+fss，进行中）
-- 已完成任务: 6.1-1、6.1-2、6.1-3、6.1-4、6.1-5
-- 阻塞/债务: [次要：check-self-contained.sh 未实现；clang 工具链 NCS 未装；PRG ct-grind/dudect 用例待补；AVX2 后端 M2；Scheduler/prefetch/stats 占位 M2；**截断受限域泄露面（低s位+~1bit）M2 edBits 对比后择优**；乘法误差断言 M2 kernel 时补；Z32 打包 M2]
-- 上次全量验收: 2026-11-30 M1-6.1-5 干净树 5a9f3eb NCS ctest 10/10 绿（主 agent 复核）
+- 当前任务: 6.1-7（ops/ matmul+relu kernel，进行中）
+- 已完成任务: 6.1-1 ~ 6.1-6
+- 阻塞/债务: [**重要：DCF Gen 隐私局限——Δ 公开时持钥方可逐层恢复 α_i，仅限功能验证/测试，M2 以标准构造(eprint 2018/707)重写 Gen**（网络封锁无法取原文，自推构造结构性冲突）；MP-SPDZ 对拍降级为全遍历+PBT（NCS 无 MP-SPDZ 且外网封锁）；NP H 用 AES-PRF 非 SHA（折衷记录）；check-self-contained.sh 未实现；clang 工具链 NCS 未装；PRG/DCF ct-grind/dudect 用例 M2 tests/ct/；AVX2 后端 M2；IKNP 批量优化 M2；截断受限域泄露面 M2 edBits 对比；乘法误差断言 M2；Z32 打包 M2]
+- 上次全量验收: 2026-11-30 M1-6.1-6 干净树 9500a94 NCS ctest 12/12 绿（主 agent 复核；DCF 全遍历~137万次 eval）
 - 文档版本: v1.2
 
 ## 决策日志
