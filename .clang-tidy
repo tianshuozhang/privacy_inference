@@ -1,0 +1,93 @@
+# SecureComputeLib .clang-tidy —— 规范 §2/§3/§5 的机器可检查部分
+# 修改本文件视同修改规范，须走 docs/development-plan.md §0 变更流程。
+Checks: >
+  -*,
+  bugprone-*,
+  bugprone-macro-parentheses,
+  -bugprone-easily-swappable-parameters,
+  cert-*,
+  -cert-err34-c,
+  -cert-err58-cpp,
+  concurrency-*,
+  -concurrency-mt-unsafe,
+  misc-*,
+  -misc-non-private-member-variables-in-classes,
+  -misc-no-recursion,
+  performance-*,
+  modernize-*,
+  -modernize-use-trailing-return-type,
+  -modernize-avoid-c-arrays,
+  -modernize-use-nodiscard,
+  portability-*,
+  readability-*,
+  -readability-magic-numbers,
+  -readability-identifier-length,
+  -readability-function-cognitive-complexity,
+  -readability-implicit-bool-conversion,
+  cppcoreguidelines-*,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-non-private-member-variables-in-classes,
+  -cppcoreguidelines-avoid-c-arrays,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-avoid-non-const-global-variables,
+  hicpp-*-warning,
+  -hicpp-vararg,
+  -hicpp-no-array-decay,
+
+# ---- 命名（规范 §2.1）----
+CheckOptions:
+  - key: readability-identifier-naming.NamespaceCase
+    value: lower_case
+  - key: readability-identifier-naming.ClassCase
+    value: CamelCase
+  - key: readability-identifier-naming.StructCase
+    value: CamelCase
+  - key: readability-identifier-naming.EnumCase
+    value: CamelCase
+  - key: readability-identifier-naming.EnumConstantCase
+    value: CamelCase
+  - key: readability-identifier-naming.EnumConstantPrefix
+    value: k
+  - key: readability-identifier-naming.FunctionCase
+    value: lower_case
+  - key: readability-identifier-naming.MethodCase
+    value: lower_case
+  - key: readability-identifier-naming.VariableCase
+    value: lower_case
+  - key: readability-identifier-naming.LocalVariableCase
+    value: lower_case
+  - key: readability-identifier-naming.ParameterCase
+    value: lower_case
+  - key: readability-identifier-naming.MemberCase
+    value: lower_case
+  - key: readability-identifier-naming.MemberPrefix
+    value: m_
+  - key: readability-identifier-naming.GlobalConstantCase
+    value: CamelCase
+  - key: readability-identifier-naming.GlobalConstantPrefix
+    value: k
+  - key: readability-identifier-naming.ConstexprVariablePrefix
+    value: k
+  - key: readability-identifier-naming.ConstexprVariableCase
+    value: CamelCase
+  - key: readability-identifier-naming.MacroDefinitionPrefix
+    value: SCL_
+  - key: readability-identifier-naming.TemplateParameterCase
+    value: CamelCase
+  - key: readability-identifier-naming.TypeTemplateParameterCase
+    value: CamelCase
+  - key: readability-identifier-naming.FileExtension
+    value: .h/.cpp
+  - key: readability-identifier-naming.ChecksTypedefs
+    value: true
+
+# ---- 附加说明（非 clang-tidy 可直接表达，由 CI 脚本/tools 承担）----
+# §4.1 CT 标注与实现成对出现        -> tools/check-ct-tags.sh（grep SCL_CT: 与 annotate 配对）
+# §4.3 随机源禁令                   -> tools/check-random.sh（grep rand(/random_device/mt19937）
+# §4.4 未标注环绕                   -> UBSan unsigned-overflow + CMake TU 级豁免清单
+# §4.6 秘密日志禁令                 -> tools/check-stdout.sh（crypto|share|ops 禁裸 cout/printf）
+# §5.1 Result 忽略                  -> -Werror=unused-result（编译期）
+# §6.1 线程池纪律                   -> tools/check-threads.sh（crypto|ops 禁 std::thread/std::async）
+# 依赖方向（主文档 §5.1-6）         -> include-what-you-use + tools/check-deps.sh
+# §2.2 头自包含                     -> tools/check-self-contained.sh

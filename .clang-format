@@ -1,0 +1,53 @@
+# SecureComputeLib .clang-format —— 基于 Google preset 微调（规范 §2）
+# 修改本文件视同修改规范，须走 docs/development-plan.md §0 变更流程。
+---
+Language: Cpp
+BasedOnStyle: Google
+Standard: c++20
+
+ColumnLimit: 100
+IndentWidth: 2
+TabWidth: 2
+UseTab: Never
+ContinuationIndentWidth: 4
+AccessModifierOffset: -1
+IndentCaseLabels: false
+IndentPPDirectives: None
+
+BreakBeforeBraces: Google
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortLambdasOnASingleLine: Inline
+
+PointerAlignment: Right
+DerivePointerAlignment: false
+
+SortIncludes: CaseSensitive
+IncludeBlocks: Preserve
+IncludeCategories:
+  - Regex: '^"[a-z_]+\.h"$'
+    Priority: 0
+  - Regex: '^<(a|arpa|ctype|errno|fcntl|inttypes|limits|locale|math|signal|stdarg|stdbool|stdint|stdio|stdlib|string|strings|time|unistd)\.h>$'
+    Priority: 1
+  - Regex: '^<(gtest|gmock|seal)/'
+    Priority: 4
+  - Regex: '^<.*>$'
+    Priority: 2
+  - Regex: '^"scl/.*"$'
+    Priority: 3
+
+# 排版细节
+AlignAfterOpenBracket: Align
+AlignOperands: Align
+BinPackArguments: true
+BinPackParameters: true
+AllowAllParametersOfDeclarationOnNextLine: true
+KeepEmptyLinesAtTheStartOfBlocks: false
+MaxEmptyLinesToKeep: 1
+ReflowComments: true
+PenaltyReturnTypeOnItsOwnLine: 200
+SpacesBeforeTrailingComments: 2
+InsertNewlineAtEOF: true
