@@ -1,10 +1,10 @@
 # PROGRESS
 
 - 当前里程碑: M1
-- 当前任务: 6.1-4（runtime，进行中）
-- 已完成任务: 6.1-1、6.1-2、6.1-3
-- 阻塞/债务: [次要：check-self-contained.sh 未实现；clang 工具链 NCS 未装；PRG ct-grind/dudect 用例 6.1-5 前补；AVX2 后端 M2；子agent实证 NCS AESE=SR(SB(a^b)) 语义与 x86 不同（已写入 aes_neon.cpp 头注释）]
-- 上次全量验收: 2026-11-30 M1-6.1-3 干净树 e46dd94 NCS ctest 8/8 绿（主 agent 复核：FIPS-197/SP800-38A KAT + NEON 对拍通过）
+- 当前任务: 6.1-5（share/，进行中）
+- 已完成任务: 6.1-1、6.1-2、6.1-3、6.1-4
+- 阻塞/债务: [次要：check-self-contained.sh 未实现；clang 工具链 NCS 未装；PRG ct-grind/dudect 用例 6.1-5 前补；AVX2 后端 M2；AESE=SR(SB(a^b)) 语义已注释；Scheduler/prefetch/stats 占位 M2]
+- 上次全量验收: 2026-11-30 M1-6.1-4 干净树 20115e0 NCS ctest 9/9 绿（主 agent 复核；TcpChannel 烟测过）
 - 文档版本: v1.2
 
 ## 决策日志
