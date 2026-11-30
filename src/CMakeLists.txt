@@ -86,3 +86,29 @@ add_library(scl_share STATIC
 target_link_libraries(scl_share PUBLIC scl_runtime scl_registry scl_utils)
 target_include_directories(scl_share PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_share PUBLIC cxx_std_20)
+
+# crypto/ot：Base OT（Naor-Pinkas，OpenSSL BN DH）+ IKNP/KOS 扩展
+# （development-plan.md §6.1-6）。
+# 依赖方向（§5.1）：crypto 零上层依赖——ot 的网络收发由调用方（ops/backends、
+# sim 层）经 IChannel 传缓冲，本模块 API 纯缓冲区（与 share/truncation 的
+# "收 Party&" 模式的差异是依赖方向使然：share 允许依赖 runtime，crypto 不允许）。
+# OpenSSL：仅 base_ot.cpp 的 DH 大数运算（Apache-2.0 兼容决策，PROGRESS 决策
+# 日志；NCS 实测可用）。BN_* 集中隔离于 base_ot.cpp（coding-standard §P3）。
+add_library(scl_ot STATIC
+  crypto/ot/base_ot.cpp
+  crypto/ot/iknp.cpp)
+target_link_libraries(scl_ot PUBLIC scl_prg scl_utils)
+target_include_directories(scl_ot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(scl_ot PUBLIC cxx_std_20)
+target_compile_options(scl_ot PUBLIC -fno-exceptions)
+find_package(OpenSSL REQUIRED)
+target_link_libraries(scl_ot PUBLIC OpenSSL::Crypto)
+
+# crypto/fss：DCF Gen/Eval（64-bit + 16-bit 全遍历测试口径；§6.1-6）。
+add_library(scl_fss STATIC
+  crypto/fss/dcf.cpp
+  crypto/fss/dcf16.cpp)
+target_link_libraries(scl_fss PUBLIC scl_prg scl_utils)
+target_include_directories(scl_fss PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(scl_fss PUBLIC cxx_std_20)
+target_compile_options(scl_fss PUBLIC -fno-exceptions)

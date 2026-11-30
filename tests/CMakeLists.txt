@@ -43,3 +43,19 @@ target_link_libraries(share_test PRIVATE scl_share scl_prg)
 target_compile_features(share_test PRIVATE cxx_std_20)
 
 add_test(NAME share_test COMMAND share_test)
+
+# ot：Base OT 双视角+联合、IKNP 1000 对批量、KOS 校验路径（篡改检出）、
+# 两侧分离执行（M1-6.1-6）
+add_executable(ot_test ot_test.cc)
+target_link_libraries(ot_test PRIVATE scl_ot scl_prg)
+target_compile_features(ot_test PRIVATE cxx_std_20)
+
+add_test(NAME ot_test COMMAND ot_test)
+
+# fss：DCF PBT 1000 随机、16-bit 全遍历 65536 点、边界 case、
+# Gen/Eval 双视角独立单测（M1-6.1-6）
+add_executable(fss_test fss_test.cc)
+target_link_libraries(fss_test PRIVATE scl_fss scl_prg)
+target_compile_features(fss_test PRIVATE cxx_std_20)
+
+add_test(NAME fss_test COMMAND fss_test)

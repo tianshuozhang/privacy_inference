@@ -29,7 +29,8 @@
 
 | 函数 | 所在文件 | 状态 | ct-grind 用例 |
 |---|---|---|---|
-| dcf_eval | src/crypto/fss/（待实现） | 占位 | 占位 |
+| dcf_eval（64-bit DCF Eval） | src/crypto/fss/dcf.cpp | 已登记（M1-6.1-6：层方向选择（raw/V_dir/c_dir/W_dir）全部掩码算术，无 if(x_i)/array[x_i]/短路——§4.1 写法规则逐条落实；**审查注意**：64-bit W 掩码必须 `0 - (uint64_t)(xi&1u)` 形式（`-(xi&1u)` 的 32 位整型提升截断 bug 曾致高 32 位泄露——已修复并有 PBT 兜底）） | tests/ct/（M2 落地 valgrind ct-grind 用例；dudect 抽样同批） |
+| dcf16_eval（16-bit 全遍历测试口径） | src/crypto/fss/dcf16.cpp | 已登记（与 dcf_eval 同 CT 语义——16-bit 域版本） | tests/ct/（M2） |
 | dpf_eval | src/crypto/fss/（待实现） | 占位 | 占位 |
 | eval_full（全量展开） | src/crypto/fss/（待实现） | 占位 | 占位 |
 
@@ -37,7 +38,12 @@
 
 | 函数 | 所在文件 | 状态 | ct-grind 用例 |
 |---|---|---|---|
-| IKNP T0 ^ (b<<i) 掩码路径 | src/crypto/ot/（待实现） | 占位 | 占位 |
+| iknp_receiver_base_ot_step2（receiver 列掩码：T_{*,j} ⊕ r，r 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：列打包/掩码列的位写入全部掩码算术，无 if(r_i)；e_frame 布局公开） | tests/ct/（M2） |
+| iknp_sender_base_ot_step2（sender e 选择：e_{s_j}，s 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：sel = e0 ^ ((e0^e1)&-s_j) 掩码选择；Q 列散写按公开坐标） | tests/ct/（M2） |
+| iknp_sender_transfer（y 掩码：q_i ⊕ b·s，s 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：v_b = q ^ (s & -b) 掩码算术；b 是公开消息侧索引） | tests/ct/（M2） |
+| iknp_receiver_open（y_{r_i} 选择，r_i 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：sel = y0 ^ ((y0^y1)&-r_i) 掩码选择，无 if(r_i)） | tests/ct/（M2） |
+
+> 注：NP Base OT（base_ot.cpp）无 SCL_CT 标注——公钥协议、仅离线 bootstrap 一次（非热路径），choice bit b 的分支（C^b/T^{-1}）为公钥协议非热路径的已知时延面（BN 域对象无法掩码选择），M2 Silent OT 重写时统一重构（base_ot.cpp 头注 CT 注记如实声明）。
 
 ### share/ —— 截断、A↔B 转换中秘密参与分支的代码
 
