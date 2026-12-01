@@ -80,3 +80,13 @@ target_include_directories(sim_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
 target_compile_features(sim_test PRIVATE cxx_std_20)
 
 add_test(NAME sim_test COMMAND sim_test)
+
+# net：真实网络层（dev-plan §4.4 第三层、§10.7-1 M1 里程碑批量补齐）——
+# TcpChannel loopback 跨进程收发/字节计数（协议本体正确性由 sim 层覆盖，
+# 本层验证线上成帧/字节序/计数的真实正确性）。仅 Linux（TcpChannel 平台门控）。
+if(UNIX AND NOT APPLE AND NOT WIN32)
+  add_executable(net_test net/net_test.cc)
+  target_link_libraries(net_test PRIVATE scl_runtime)
+  target_compile_features(net_test PRIVATE cxx_std_20)
+  add_test(NAME net_test COMMAND net_test)
+endif()
