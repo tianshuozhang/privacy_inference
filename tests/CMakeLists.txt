@@ -140,3 +140,12 @@ target_link_libraries(garble_test PRIVATE scl_garble scl_prg)
 target_compile_features(garble_test PRIVATE cxx_std_20)
 
 add_test(NAME garble_test COMMAND garble_test)
+
+# convert：edBits A↔B 转换（A2B/B2A 往返 PBT 100）+ 确定性截断（对拍明文算术
+# 右移含负数定点域，PBT 100）+ 两截断路线交叉对拍（概率 vs 确定性 headroom 域
+# 一致，50 轮）+ 微基准通信量对比数字输出（M2-6.3-6）。
+add_executable(convert_test convert_test.cc)
+target_link_libraries(convert_test PRIVATE scl_share scl_prg)
+target_compile_features(convert_test PRIVATE cxx_std_20)
+
+add_test(NAME convert_test COMMAND convert_test)

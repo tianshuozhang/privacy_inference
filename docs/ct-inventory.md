@@ -63,7 +63,9 @@
 | 函数 | 所在文件 | 状态 | ct-grind 用例 |
 |---|---|---|---|
 | trunc_share（截断协议在线相位） | src/share/truncation.cpp | 已登记（**经分析无秘密参与分支，豁免 SCL_CT 标注**：全部分支仅作用于协议公开值 c（c = x + 2^s·ρ 互发后的公开和）、公开参数 s 与公开 party_id——SCL_CT_PUB 语义；份额载荷循环为直线无分支算术。CT 决策：不登记为 CT 要求对象——受限域 ρ 物料使 c 成为协议公开中间值，wrap 判断分支于公开值而非秘密，无侧信道面。安全性注记（c 泄露 x 低 s 位）见 truncation.h 头注，M2 edBits 路线对比时实证评估） | 无（无秘密参与分支——ct-grind 不适用，登记豁免理由备查） |
-| A↔B 转换（edBits/daBits 路径） | src/share/convert.h（待实现 [M2]） | 占位 | 占位 |
+| a2b（edBits A→B 逐位提取，在线相位） | src/share/convert.cpp | 已登记（**经分析无秘密参与分支，豁免 SCL_CT 标注**：M2-6.3-6 审计）：c_i = <x> - 2^k·<b>_A 构造为直线环运算（SCL_WRAPAROUND）；c = c_0 + c_1 互发后为公开值；<x_k>_B = c_k ⊕ <b>_B 本地 XOR 直线无分支。分支仅依赖公开位索引 k/公开 c——SCL_CT_PUB 语义。CT 决策：不登记为 CT 要求对象——edBits 位提取的 c 公开后位提取无秘密分支 | 无（无秘密参与分支——ct-grind 不适用） |
+| b2a（Boolean→Arithmetic 逆转换，零通信） | src/share/convert.cpp | 已登记（**豁免**，M2-6.3-6）：Z_2 ⊂ Z_{2^64}——Boolean 份额即合法加法份额（LSB 语义），B2A = Σ 2^k·<x_k>_B 本地位组装，零通信零物料。纯直线算术（移位 + 环加法），无分支。SCL_CT_PUB 语义 | 无 |
+| deterministic_trunc_share（确定性截断，edBits 路线） | src/share/deterministic_truncation.cpp | 已登记（**豁免**，M2-6.3-6）：编排层——A2B + 本地算术右移 s 位 + B2A。算术右移的符号扩展分支仅依赖公开位索引 j/s（SCL_CT_PUB：j < 64-s 公开比较）。无秘密参与分支 | 无 |
 
 ### crypto/garble —— 半门 GC garble/eval（M2-6.3-5 分析豁免）
 
