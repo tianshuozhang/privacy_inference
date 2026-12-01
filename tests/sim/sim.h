@@ -41,6 +41,7 @@
 
 #include "crypto/prg/prg.h"
 #include "ops/backends/fss/material_gen.h"
+#include "ops/backends/gc/material_gen.h"
 #include "ops/backends/ot/material_gen.h"
 #include "runtime/channel.h"
 #include "runtime/material.h"
@@ -113,6 +114,18 @@ class SimPair {
   void dealer_put_relu(std::size_t count, std::size_t n) {
     for (std::size_t c = 0; c < count; ++c) {
       auto pair = scl::ops::backends::make_relu_material_pair(m_dealer, n);
+      pair.first.type = scl::share::triple_material_type();
+      pair.second.type = scl::share::triple_material_type();
+      m_mat0.put(std::move(pair.first));
+      m_mat1.put(std::move(pair.second));
+    }
+  }
+
+  // dealer：count 份 ReLU-GC 关联物料入两方池（M2-6.3-5；生成器：
+  // ops/backends/gc/material_gen——与 fss 同分类，triple_material_type）。
+  void dealer_put_relu_gc(std::size_t count, std::size_t n) {
+    for (std::size_t c = 0; c < count; ++c) {
+      auto pair = scl::ops::backends::make_relu_gc_material_pair(m_dealer, n);
       pair.first.type = scl::share::triple_material_type();
       pair.second.type = scl::share::triple_material_type();
       m_mat0.put(std::move(pair.first));

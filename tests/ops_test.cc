@@ -41,6 +41,8 @@
 // 后端实现头（SCL_REGISTER_BACKEND 所在 TU 的链接锚 + 生成器入口）。
 #include "ops/backends/fss/material_gen.h"
 #include "ops/backends/fss/relu_fss.h"
+#include "ops/backends/gc/material_gen.h"
+#include "ops/backends/gc/relu_gc.h"
 #include "ops/backends/he/matmul_he.h"
 #include "ops/backends/ot/material_gen.h"
 #include "ops/backends/ot/matmul_ot.h"
@@ -751,6 +753,107 @@ void test_matmul_he_fixed_point_chain() {
 
 }  // namespace（matmul-he 组 + 上方原 ops_test 用例；main 在全局）
 
+// ============ relu-gc 组（M2-6.3-5；追加不重构）============
+// 独立 namespace（与上方 matmul-he 组同模式——追加新后端测试不重构既有）。
+namespace {
+
+// 链接锚：拉入 relu_gc.cpp 的自注册对象（SCL_REGISTER_BACKEND 所在 TU）。
+[[maybe_unused]] const volatile bool scl_tu_anchor_relu_gc = [] {
+  scl::ops::backends::ReluGcBackend probe;
+  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+}();
+
+// run_relu_gc：与 run_relu 同结构（fss→gc 后端，dealer_put_relu_gc 入池）。
+bool run_relu_gc(const std::vector<std::int64_t>& x_in,
+                 std::vector<std::uint64_t>* y_revealed) {
+  const unsigned scale = 14;
+  const std::size_t ne = x_in.size();
+  SimPair sim(scale);
+  sim.dealer_put_relu_gc(1, ne);
+
+  std::vector<std::uint64_t> xu(ne), mask(ne);
+  for (std::size_t i = 0; i < ne; ++i) {
+    xu[i] = static_cast<std::uint64_t>(x_in[i]);
+    mask[i] = 0x5851F42D4C957F2DULL * (i + 1);
+  }
+  auto xs = scl::split_secret<Z64, Plain>(xu.data(), mask.data(), ne);
+
+  SecureReLU relu(static_cast<std::uint32_t>(ne), "gc");
+  if (relu.meta() == nullptr) {
+    return false;
+  }
+  if (relu.offline(sim.ctx0()).is_err() || relu.offline(sim.ctx1()).is_err()) {
+    return false;
+  }
+
+  std::vector<Share> y0, y1;
+  auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.first))));
+    return relu.online(ctx, std::move(args));
+  };
+  auto run1 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.second))));
+    return relu.online(ctx, std::move(args));
+  };
+  scl::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+  if (y0.empty() || y1.empty() || y0[0].size() != ne) {
+    return false;
+  }
+  y_revealed->resize(ne);
+  for (std::size_t i = 0; i < ne; ++i) {
+    // SCL_WRAPAROUND: 环加法（reveal），有意环绕。
+    (*y_revealed)[i] = y0[0][i] + y1[0][i];
+  }
+  return true;
+}
+
+void test_relu_gc_against_plaintext() {
+  const std::int64_t s = std::int64_t(1) << 14;
+  // 负/零/正/±1 ulp/大幅值（headroom 域内）边界。
+  const std::vector<std::int64_t> x = {
+      -1000 * s, -1, -s, 0,  1,          s,           1000 * s,
+      -(std::int64_t(1) << 40), std::int64_t(1) << 40,
+      -(std::int64_t(1) << 46), std::int64_t(1) << 46,
+      -7,        7,
+  };
+  std::vector<std::uint64_t> y;
+  CHECK(run_relu_gc(x, &y));
+  for (std::size_t i = 0; i < x.size(); ++i) {
+    const std::int64_t expect = x[i] > 0 ? x[i] : 0;
+    if (y[i] != static_cast<std::uint64_t>(expect)) {
+      std::fprintf(stderr, "ops_test: relu-gc mismatch i=%zu x=%lld y=%llu expect=%lld\n",
+                   i, (long long)x[i], (unsigned long long)y[i], (long long)expect);
+    }
+    CHECK(y[i] == static_cast<std::uint64_t>(expect));
+  }
+
+  // PBT：20 轮 × 8 元素（d=64 GC 比较较慢——每元素 2 次 compare_joint，
+  // 每次 ~448 门 × 4 AES 块 = 1792 AES 加密；20×8×2 = 320 次 compare_joint
+  // ≈ 57 万 AES——软件 AES 下约 10-30 秒，可接受；NCS 实测校准）。
+  auto prg = make_test_prg(0xB2);
+  const std::size_t ne = 8;
+  std::vector<std::int64_t> xp(ne);
+  std::vector<std::uint64_t> words(ne);
+  for (int iter = 0; iter < 20; ++iter) {
+    prg.fill(words.data(), ne);
+    for (std::size_t i = 0; i < ne; ++i) {
+      const std::uint64_t mag = words[i] >> 17;  // 47-bit 幅值
+      xp[i] = (words[i] & 1) ? -static_cast<std::int64_t>(mag)
+                             : static_cast<std::int64_t>(mag);
+    }
+    std::vector<std::uint64_t> yr;
+    CHECK(run_relu_gc(xp, &yr));
+    for (std::size_t i = 0; i < ne; ++i) {
+      const std::int64_t expect = xp[i] > 0 ? xp[i] : 0;
+      CHECK(yr[i] == static_cast<std::uint64_t>(expect));
+    }
+  }
+}
+
+}  // namespace（relu-gc 组）
+
 int main() {
   test_registry_integration();
   test_matmul_against_plaintext();
@@ -761,6 +864,7 @@ int main() {
   test_matmul_he_against_plaintext();
   test_matmul_he_rejects();
   test_matmul_he_fixed_point_chain();
+  test_relu_gc_against_plaintext();
   if (g_failures == 0) {
     std::printf("ops_test: PASS (all checks)\n");
     return 0;

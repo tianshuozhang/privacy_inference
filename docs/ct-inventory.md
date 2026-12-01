@@ -65,6 +65,16 @@
 | trunc_share（截断协议在线相位） | src/share/truncation.cpp | 已登记（**经分析无秘密参与分支，豁免 SCL_CT 标注**：全部分支仅作用于协议公开值 c（c = x + 2^s·ρ 互发后的公开和）、公开参数 s 与公开 party_id——SCL_CT_PUB 语义；份额载荷循环为直线无分支算术。CT 决策：不登记为 CT 要求对象——受限域 ρ 物料使 c 成为协议公开中间值，wrap 判断分支于公开值而非秘密，无侧信道面。安全性注记（c 泄露 x 低 s 位）见 truncation.h 头注，M2 edBits 路线对比时实证评估） | 无（无秘密参与分支——ct-grind 不适用，登记豁免理由备查） |
 | A↔B 转换（edBits/daBits 路径） | src/share/convert.h（待实现 [M2]） | 占位 | 占位 |
 
+### crypto/garble —— 半门 GC garble/eval（M2-6.3-5 分析豁免）
+
+| 函数 | 所在文件 | 状态 | ct-grind 用例 |
+|---|---|---|---|
+| Garbler::garble（电路 garble，产 label + 密文行） | src/crypto/garble/half_gate.cpp | **经分析无秘密参与分支，豁免 SCL_CT 标注**（M2-6.3-5 审计登记）：garble 侧 label 选择分支于**明文真值**（garbler 知全部输入值——Gen 侧同 dcf_gen 口径）；密文行构造为直线算术（hash + XOR，无秘密相关分支）。CT 决策：不登记为 CT 要求对象——garbler 持明文输入，label/row 选择非秘密分支 | 无（无秘密参与分支——ct-grind 不适用） |
+| Garbler::encode（input active label 选择） | src/crypto/garble/half_gate.cpp | **豁免**（同上语义）：label 选择分支于明文 input bit（garbler 知输入值——SCL_CT_PUB） | 无 |
+| Evaluator::eval（电路求值，解密密文行） | src/crypto/garble/half_gate.cpp | **豁免**（M2-6.3-5）：row 选择分支于 evaluator 的 input bit（evaluator 知自己输入明文 bit 值——与 OT receiver open 的 r_i 公开索引同口径，SCL_CT_PUB）；row 索引 idx = (x_a<<1)\|x_b，x_a/x_b 对 evaluator 已知（active label 的 LSB = bit 值，decoding bit 约定）。**审查注意**：M4 恶意模型下若 evaluator 的 input bit 被攻击者操控，row 选择可能泄露——semi-honest 下豁免成立（M4 重新评估） | 无 |
+| compare_joint / MillionaireGarbler::setup / MillionaireEvaluator::evaluate | src/crypto/garble/half_gate.cpp / millionaire.cpp | **豁免**（M2-6.3-5）：协议编排层，无新增 CT 面——分支仅于公开元数据（d/w/alpha——alpha 在简化实现中公开传，隐私局限声明见 relu_gc.h 头注） | 无 |
+| ReluGcBackend::online/offline | src/ops/backends/gc/relu_gc.cpp | **豁免**（同 relu_fss 语义）：分支仅于公开元数据（InputKind kind/角色 is_p0/shape——SCL_CT_PUB）；载荷循环为直线环运算（SCL_WRAPAROUND 标注） | 无 |
+
 ### 通用规则（自动纳入，无需逐个登记）
 
 - 任何以 `gsl::span<const SecretT>`（秘密类型，coding-standard §4.5）为输入的函数，无论所属模块，自动视为 CT 要求对象，登记本清单。

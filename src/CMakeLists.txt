@@ -115,6 +115,17 @@ target_include_directories(scl_fss PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_fss PUBLIC cxx_std_20)
 target_compile_options(scl_fss PUBLIC -fno-exceptions)
 
+# crypto/garble：半门 GC（Half-Gate Garbling）+ Millionaires'（§6.3-5）。
+# 依赖方向（§5.1）：crypto 零上层依赖——纯缓冲区 API（同 iknp/dcf）。
+# 随机只用 Prg；秘密 SecureBuffer/SecretVec；-fno-exceptions（crypto/ 强制）。
+add_library(scl_garble STATIC
+  crypto/garble/half_gate.cpp
+  crypto/garble/millionaire.cpp)
+target_link_libraries(scl_garble PUBLIC scl_prg scl_utils)
+target_include_directories(scl_garble PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(scl_garble PUBLIC cxx_std_20)
+target_compile_options(scl_garble PUBLIC -fno-exceptions)
+
 # crypto/he：SEAL BFV 封装（development-plan.md §6.3-2、§2.3 "HE 封装 SEAL"；
 # 依赖 M1-9 试编译结论 docs/seal-trybuild-m1.md）。
 # ============ SEAL 接入方案（M2-6.3-2 定稿：IMPORTED 指向既有构建树） ============
@@ -179,8 +190,10 @@ add_library(scl_ops_backends STATIC
   ops/backends/ot/material_gen.cpp
   ops/backends/fss/relu_fss.cpp
   ops/backends/fss/material_gen.cpp
+  ops/backends/gc/relu_gc.cpp
+  ops/backends/gc/material_gen.cpp
   ops/backends/he/matmul_he.cpp)
-target_link_libraries(scl_ops_backends PUBLIC scl_share scl_fss scl_he scl_runtime scl_registry scl_utils)
+target_link_libraries(scl_ops_backends PUBLIC scl_share scl_fss scl_garble scl_he scl_runtime scl_registry scl_utils)
 target_include_directories(scl_ops_backends PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_ops_backends PUBLIC cxx_std_20)
 

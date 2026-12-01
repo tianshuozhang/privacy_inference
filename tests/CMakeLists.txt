@@ -132,3 +132,11 @@ target_include_directories(ops_conv_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
 target_compile_features(ops_conv_test PRIVATE cxx_std_20)
 
 add_test(NAME ops_conv_test COMMAND ops_conv_test)
+
+# garble：半门 GC 基本门（AND/XOR）真值表对拍 + d-bit 比较电路对拍明文
+# （d=8/16/64，100 随机对）+ Millionaires' 边界 case（M2-6.3-5）。
+add_executable(garble_test garble_test.cc)
+target_link_libraries(garble_test PRIVATE scl_garble scl_prg)
+target_compile_features(garble_test PRIVATE cxx_std_20)
+
+add_test(NAME garble_test COMMAND garble_test)
