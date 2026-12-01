@@ -41,6 +41,7 @@
 // 后端实现头（SCL_REGISTER_BACKEND 所在 TU 的链接锚 + 生成器入口）。
 #include "ops/backends/fss/material_gen.h"
 #include "ops/backends/fss/relu_fss.h"
+#include "ops/backends/he/matmul_he.h"
 #include "ops/backends/ot/material_gen.h"
 #include "ops/backends/ot/matmul_ot.h"
 
@@ -61,6 +62,10 @@ namespace {
 }();
 [[maybe_unused]] const volatile bool scl_tu_anchor_relu_fss = [] {
   scl::ops::backends::ReluFssBackend probe;
+  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+}();
+[[maybe_unused]] const volatile bool scl_tu_anchor_matmul_he = [] {
+  scl::ops::backends::MatMulHeBackend probe;
   return probe.meta().security == scl::SecurityLevel::kSemiHonest;
 }();
 
@@ -485,7 +490,266 @@ void test_fixed_point_headroom() {
   CHECK(scl::share::encode(std::span<const double>(big, 1), s).is_err());
 }
 
+// ---- 7. matmul-he 组（M2-6.3-2/3 追加；不重构上方已验证部分）----
+// 覆盖：注册表登记；SimPair 双方 matmul-he（W server LocalPlain）vs 明文
+// 对拍 exact-match（正值/负值混合）；W kShare 拒绝（契约收紧——审计修复
+// 的回归锚）；x 份额超值域拒绝；定点链（matmul-he → trunc → 与 ot 链同一
+// 定点语义对拍）。
+namespace {
+
+bool run_matmul_he(const std::vector<std::int64_t>& x,
+                   const std::vector<std::int64_t>& w, std::uint32_t m, std::uint32_t k,
+                   std::uint32_t n, std::vector<std::uint64_t>* y_revealed) {
+  const unsigned scale = 14;
+  SimPair sim(scale);
+
+  // x 份额拆分（有界 mask——he 后端值域契约：|份额元素| < 2^20）。
+  auto prg = make_test_prg(0xE0);
+  const std::size_t xk = static_cast<std::size_t>(m) * k;
+  const std::size_t kn = static_cast<std::size_t>(k) * n;
+  std::vector<std::uint64_t> xu(xk), mask_x(xk), words(xk);
+  for (std::size_t i = 0; i < xk; ++i) {
+    xu[i] = static_cast<std::uint64_t>(x[i]);
+  }
+  prg.fill(words.data(), xk);
+  for (std::size_t i = 0; i < xk; ++i) {
+    mask_x[i] = words[i] >> 44;  // 20-bit 幅度（有界 mask 域）
+  }
+  auto xs = scl::split_secret<Z64, Plain>(xu.data(), mask_x.data(), xk);
+
+  SecureMatMul mm({m, k, n}, "he");
+  if (mm.meta() == nullptr) {
+    return false;
+  }
+  // offline 双侧并发（双线程：server recv 公钥+种子 / client keygen+send——
+  // 通信序对称，无死锁；串行调用会死锁在阻塞 SimChannel recv）。
+  auto off0 = [&](PartyCtx& ctx) -> Status { return mm.offline(ctx); };
+  auto off1 = [&](PartyCtx& ctx) -> Status { return mm.offline(ctx); };
+  scl::test::sim::run_pair(sim.ctx0(), sim.ctx1(), off0, off1);
+
+  std::vector<Share> y0, y1;
+  auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.first))));
+    // W：server LocalPlain（he 后端契约——W kShare 不支持）。
+    args.push_back(InputArg::from_plain(InputKind::kLocalPlain,
+                                        reinterpret_cast<const std::uint64_t*>(w.data()), kn));
+    return mm.online(ctx, std::move(args));
+  };
+  auto run1 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.second))));
+    // client 侧 W 占位（he 契约：client 不消费 W——指针仅占位非空）。
+    std::vector<std::uint64_t> w_zero(kn, 0);
+    args.push_back(InputArg::from_plain(InputKind::kLocalPlain, w_zero.data(), kn));
+    return mm.online(ctx, std::move(args));
+  };
+  scl::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+  if (y0.empty() || y1.empty() || y0[0].size() != static_cast<std::size_t>(m) * n) {
+    return false;
+  }
+  y_revealed->resize(y0[0].size());
+  for (std::size_t i = 0; i < y0[0].size(); ++i) {
+    // SCL_WRAPAROUND: 环加法（reveal），有意环绕。
+    (*y_revealed)[i] = y0[0][i] + y1[0][i];
+  }
+  return true;
+}
+
+void test_matmul_he_against_plaintext() {
+  constexpr std::uint32_t m = 4, k = 8, n = 6;
+  auto prg = make_test_prg(0xE1);
+  // 值域契约：|x|、|W| < 2^20（20-bit 幅值）。
+  std::vector<std::int64_t> x(static_cast<std::size_t>(m) * k);
+  std::vector<std::int64_t> w(static_cast<std::size_t>(k) * n);
+  std::vector<std::uint64_t> words(64);
+  prg.fill(words.data(), 64);
+  for (std::size_t i = 0; i < x.size(); ++i) {
+    const std::uint64_t mag = words[i % 64] >> 44;  // 20-bit
+    x[i] = (words[i % 64] & 1) ? -static_cast<std::int64_t>(mag)
+                               : static_cast<std::int64_t>(mag);
+  }
+  for (std::size_t i = 0; i < w.size(); ++i) {
+    const std::uint64_t mag = words[(i + 41) % 64] >> 44;
+    w[i] = ((words[(i + 41) % 64] & 2) != 0) ? -static_cast<std::int64_t>(mag)
+                                             : static_cast<std::int64_t>(mag);
+  }
+  const std::vector<std::int64_t> expect = plain_matmul(x, w, m, k, n);
+
+  std::vector<std::uint64_t> y_rev;
+  CHECK(run_matmul_he(x, w, m, k, n, &y_rev));
+  for (std::size_t i = 0; i < expect.size(); ++i) {
+    CHECK(y_rev[i] == static_cast<std::uint64_t>(expect[i]));
+  }
+}
+
+void test_matmul_he_rejects() {
+  // W kShare 拒绝（契约收紧回归锚——审计修复）。server 单方调用：W kShare
+  // 在通信前拒绝（输入展开先于行密文 recv 循环——无阻塞/死锁）。
+  {
+    SimPair sim(14);
+    SecureMatMul mm({2, 2, 2}, "he");  // K=2 → Tp=43 → N=16384
+    CHECK(mm.meta() != nullptr);
+    auto off0 = [&](PartyCtx& ctx) -> Status { return mm.offline(ctx); };
+    auto off1 = [&](PartyCtx& ctx) -> Status { return mm.offline(ctx); };
+    scl::test::sim::run_pair(sim.ctx0(), sim.ctx1(), off0, off1);
+
+    std::vector<std::uint64_t> xv(4, 3), mask(4, 1);
+    auto xs = scl::split_secret<Z64, Plain>(xv.data(), mask.data(), 4);
+    std::vector<std::uint64_t> wv(4, 5), wm(4, 2);
+    auto ws = scl::split_secret<Z64, Plain>(wv.data(), wm.data(), 4);
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.first))));
+    args.push_back(InputArg::from_share(Share(std::move(ws.first))));
+    auto r = mm.online(sim.ctx0(), std::move(args));
+    CHECK(r.is_err());
+    CHECK(r.error().code == SclErrorCode::kUnsupported);
+  }
+  // x 份额超值域拒绝（server 单方：加密前拒绝——无通信，安全）。
+  {
+    SimPair sim(14);
+    SecureMatMul mm({1, 2, 2}, "he");  // K=2 → Tp=43 → N=16384
+    CHECK(mm.meta() != nullptr);
+    auto off0 = [&](PartyCtx& ctx) -> Status { return mm.offline(ctx); };
+    auto off1 = [&](PartyCtx& ctx) -> Status { return mm.offline(ctx); };
+    scl::test::sim::run_pair(sim.ctx0(), sim.ctx1(), off0, off1);
+
+    // x 份额超值域：大值 xv + 大值 mask → server 份额 = xv+mask（>kValLimit）。
+    std::vector<std::uint64_t> xv(2, (std::uint64_t(1) << 22)), mask(2, (std::uint64_t(1) << 22));
+    auto xs = scl::split_secret<Z64, Plain>(xv.data(), mask.data(), 2);
+    std::vector<std::uint64_t> w_zero(4, 0);
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.first))));  // server share
+    args.push_back(InputArg::from_plain(InputKind::kLocalPlain, w_zero.data(), 4));
+    auto r = mm.online(sim.ctx0(), std::move(args));
+    CHECK(r.is_err());
+    CHECK(r.error().code == SclErrorCode::kInvalidArgument);
+  }
+}
+
+void test_matmul_he_fixed_point_chain() {
+  // 定点链（与 test_mini_layer_chain 同型、he 后端）：y = trunc(x·W)（定点 s=14）
+  // ——对拍明文链（int64 oracle + 算术右移）。matmul-he 输出 = x·W 原环积份额
+  // （与 matmul_ot 同定点语义）——trunc_share 截断。
+  constexpr std::uint32_t m = 2, k = 4, n = 3;
+  const unsigned s = 14;
+  auto prg = make_test_prg(0xE2);
+  std::vector<std::int64_t> x(static_cast<std::size_t>(m) * k);
+  std::vector<std::int64_t> w(static_cast<std::size_t>(k) * n);
+  std::vector<std::uint64_t> words(32);
+  prg.fill(words.data(), 32);
+  for (std::size_t i = 0; i < x.size(); ++i) {
+    const std::uint64_t mag = words[i % 32] >> 44;  // 20-bit（值域域内）
+    x[i] = (words[i % 32] & 1) ? -static_cast<std::int64_t>(mag)
+                               : static_cast<std::int64_t>(mag);
+  }
+  for (std::size_t i = 0; i < w.size(); ++i) {
+    const std::uint64_t mag = words[(i + 19) % 32] >> 46;  // 18-bit
+    w[i] = ((words[(i + 19) % 32] & 2) != 0) ? -static_cast<std::int64_t>(mag)
+                                             : static_cast<std::int64_t>(mag);
+  }
+  // 明文链 oracle：p = x·W；t = p >> s（算术右移——负数向下）。
+  const std::vector<std::int64_t> p = plain_matmul(x, w, m, k, n);
+  std::vector<std::int64_t> expect(p.size());
+  for (std::size_t i = 0; i < p.size(); ++i) {
+    expect[i] = p[i] >> s;
+  }
+
+  SimPair sim(s);
+  SecureMatMul mm({m, k, n}, "he");
+  CHECK(mm.meta() != nullptr);
+  auto off0 = [&](PartyCtx& ctx) -> Status { return mm.offline(ctx); };
+  auto off1 = [&](PartyCtx& ctx) -> Status { return mm.offline(ctx); };
+  scl::test::sim::run_pair(sim.ctx0(), sim.ctx1(), off0, off1);
+
+  // trunc 物料（ρ = 0 受限域——对拍正确性场景，同 test_mini_layer_chain 注记）。
+  {
+    const MaterialTypeId mt = scl::share::trunc_material_type(s);
+    Shape sh;
+    sh.dims[0] = static_cast<std::uint32_t>(p.size());
+    sh.ndim = 1;
+    MaterialHandle h0, h1;
+    h0.type = mt;
+    h0.shape = sh;
+    h0.data.resize(p.size(), 0);
+    h1.type = mt;
+    h1.shape = sh;
+    h1.data.resize(p.size(), 0);
+    sim.mat0().put(std::move(h0));
+    sim.mat1().put(std::move(h1));
+  }
+
+  // x 有界份额拆分（值域契约 mask < 2^20）。
+  const std::size_t xk = static_cast<std::size_t>(m) * k;
+  std::vector<std::uint64_t> xu(xk), mu_x(xk), wm_words(xk);
+  for (std::size_t i = 0; i < xk; ++i) {
+    xu[i] = static_cast<std::uint64_t>(x[i]);
+  }
+  prg.fill(wm_words.data(), xk);
+  for (std::size_t i = 0; i < xk; ++i) {
+    mu_x[i] = wm_words[i] >> 44;  // 20-bit 有界 mask
+  }
+  auto xs = scl::split_secret<Z64, Plain>(xu.data(), mu_x.data(), xk);
+
+  std::vector<Share> y0, y1;
+  auto chain0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.first))));
+    args.push_back(InputArg::from_plain(
+        InputKind::kLocalPlain, reinterpret_cast<const std::uint64_t*>(w.data()),
+        static_cast<std::size_t>(k) * n));
+    auto pv = mm.online(ctx, std::move(args));
+    if (pv.is_err()) {
+      return Result<std::vector<Share>>::err(pv.error());
+    }
+    auto p_share = pv.value()[0].as_z64_plain();
+    if (p_share.is_err()) {
+      return Result<std::vector<Share>>::err(p_share.error());
+    }
+    auto t_share =
+        scl::share::trunc_share(p_share.value(), s, ctx.party(), ctx.pool());
+    if (t_share.is_err()) {
+      return Result<std::vector<Share>>::err(t_share.error());
+    }
+    std::vector<Share> out;
+    out.push_back(Share(std::move(t_share.value())));
+    return Result<std::vector<Share>>::ok(std::move(out));
+  };
+  auto chain1 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.second))));
+    std::vector<std::uint64_t> w_zero(static_cast<std::size_t>(k) * n, 0);
+    args.push_back(InputArg::from_plain(
+        InputKind::kLocalPlain, w_zero.data(), static_cast<std::size_t>(k) * n));
+    auto pv = mm.online(ctx, std::move(args));
+    if (pv.is_err()) {
+      return Result<std::vector<Share>>::err(pv.error());
+    }
+    auto p_share = pv.value()[0].as_z64_plain();
+    if (p_share.is_err()) {
+      return Result<std::vector<Share>>::err(p_share.error());
+    }
+    auto t_share =
+        scl::share::trunc_share(p_share.value(), s, ctx.party(), ctx.pool());
+    if (t_share.is_err()) {
+      return Result<std::vector<Share>>::err(t_share.error());
+    }
+    std::vector<Share> out;
+    out.push_back(Share(std::move(t_share.value())));
+    return Result<std::vector<Share>>::ok(std::move(out));
+  };
+  scl::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), chain0, chain1);
+  CHECK(!y0.empty() && !y1.empty());
+  for (std::size_t i = 0; i < p.size(); ++i) {
+    // SCL_WRAPAROUND: 环加法（reveal），有意环绕。
+    const std::uint64_t got = y0[0][i] + y1[0][i];
+    CHECK(got == static_cast<std::uint64_t>(expect[i]));
+  }
+}
+
 }  // namespace
+
+}  // namespace（matmul-he 组 + 上方原 ops_test 用例；main 在全局）
 
 int main() {
   test_registry_integration();
@@ -494,6 +758,9 @@ int main() {
   test_mini_layer_chain();
   test_material_shortage();
   test_fixed_point_headroom();
+  test_matmul_he_against_plaintext();
+  test_matmul_he_rejects();
+  test_matmul_he_fixed_point_chain();
   if (g_failures == 0) {
     std::printf("ops_test: PASS (all checks)\n");
     return 0;

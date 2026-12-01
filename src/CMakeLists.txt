@@ -115,6 +115,52 @@ target_include_directories(scl_fss PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_fss PUBLIC cxx_std_20)
 target_compile_options(scl_fss PUBLIC -fno-exceptions)
 
+# crypto/he：SEAL BFV 封装（development-plan.md §6.3-2、§2.3 "HE 封装 SEAL"；
+# 依赖 M1-9 试编译结论 docs/seal-trybuild-m1.md）。
+# ============ SEAL 接入方案（M2-6.3-2 定稿：IMPORTED 指向既有构建树） ============
+# 备选对比：a) IMPORTED 目标指向预编译 ~/seal-build-m1（零重编译——一次配置
+# 后每次构建省 SEAL 全量编译分钟级开销）；b) add_subdirectory(SCL_SEAL_SRC)
+# 每次全量重编 SEAL（含依赖）。选 a：SEAL v4.7.3 是版本冻结第三方（M1-9
+# 试编译实证），不应随主库迭代重编；实现量与构建时长双优。
+# 路径经 CMake 变量可配（不硬编码家目录）：SCL_SEAL_SRC（源码 include）+
+# SCL_SEAL_BUILD（构建树：libseal.a + 生成头 config.h + 依赖 libz/libzstd）。
+# include 双路径（M1-9 记录）：源码头 + 构建树生成头。
+# zlib/zstd 链接传导：SEAL 静态库引用 zstd/zlib 符号——构建树内
+# SEAL_BUILD_DEPS=ON 产物 libz.a/libzstd.a 直链 + pthread（链接参数
+# -lseal -lzstd -lz -pthread 的完整传导）。
+set(SCL_SEAL_SRC "$ENV{HOME}/seal-src" CACHE PATH "SEAL source dir (seal-trybuild-m1.md)")
+set(SCL_SEAL_BUILD "$ENV{HOME}/seal-build-m1" CACHE PATH "SEAL prebuilt build dir")
+if(NOT EXISTS "${SCL_SEAL_BUILD}/lib/libseal.a")
+  message(FATAL_ERROR
+    "scl_he: prebuilt SEAL not found at ${SCL_SEAL_BUILD}/lib/libseal.a "
+    "(build per docs/seal-trybuild-m1.md, or pass -DSCL_SEAL_BUILD=...)")
+endif()
+add_library(scl_seal IMPORTED STATIC IMPORTED_GLOBAL)
+set_target_properties(scl_seal PROPERTIES
+  IMPORTED_LOCATION "${SCL_SEAL_BUILD}/lib/libseal.a"
+  INTERFACE_INCLUDE_DIRECTORIES
+    "${SCL_SEAL_SRC}/native/src;${SCL_SEAL_BUILD}/native/src")
+target_link_libraries(scl_seal INTERFACE
+  "${SCL_SEAL_BUILD}/lib/libzstd.a"
+  "${SCL_SEAL_BUILD}/lib/libz.a"
+  pthread)
+
+add_library(scl_he STATIC
+  crypto/he/he_bfv.cpp)
+target_link_libraries(scl_he PUBLIC scl_utils scl_seal)
+target_include_directories(scl_he PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(scl_he PUBLIC cxx_std_20)
+# 异常边界（coding-standard §3 的 SEAL 例外——he_bfv.h 头注"异常边界"节）：
+# SEAL 头的内联函数本身用 throw（seal/util/common.h 等）——含 <seal/seal.h>
+# 的 TU 无法在 -fno-exceptions 下编译（NCS 实测）。本目标及其消费 TU
+# （scl_ops_backends 的 matmul_he.cpp——he_bfv.h 传递）启用异常编译；
+# **SEAL 异常不穿越 crypto/he 边界**（he_bfv.cpp 全 SEAL 调用 try/catch
+# 收口转 Result）；本目标自身代码无 throw。
+set_source_files_properties(crypto/he/he_bfv.cpp PROPERTIES
+  COMPILE_OPTIONS "-fexceptions")
+set_source_files_properties(ops/backends/he/matmul_he.cpp PROPERTIES
+  COMPILE_OPTIONS "-fexceptions")
+
 # ops：算子 kernel 壳（matmul/relu）+ 后端实现（development-plan.md §6.1-7、§5.1）。
 # 依赖方向（§5.1）：壳（ops/matmul、ops/relu）include registry/share/runtime——
 # 不 include crypto 任何头（check-deps 规则 1 家族；ops 壳零 crypto 接触）；
@@ -132,8 +178,9 @@ add_library(scl_ops_backends STATIC
   ops/backends/ot/matmul_ot.cpp
   ops/backends/ot/material_gen.cpp
   ops/backends/fss/relu_fss.cpp
-  ops/backends/fss/material_gen.cpp)
-target_link_libraries(scl_ops_backends PUBLIC scl_share scl_fss scl_runtime scl_registry scl_utils)
+  ops/backends/fss/material_gen.cpp
+  ops/backends/he/matmul_he.cpp)
+target_link_libraries(scl_ops_backends PUBLIC scl_share scl_fss scl_he scl_runtime scl_registry scl_utils)
 target_include_directories(scl_ops_backends PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_ops_backends PUBLIC cxx_std_20)
 

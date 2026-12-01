@@ -70,6 +70,24 @@ target_compile_features(fss_test PRIVATE cxx_std_20)
 
 add_test(NAME fss_test COMMAND fss_test)
 
+# he：SEAL BFV 封装层单测（M2-6.3-2）——单密文恒等往返、密文×明文小矩阵
+# 对拍（exact-match 正/负混合）、参数选择器边界（K 联动/非 2 幂 ceil 修正/
+# 上限拒绝——审计修复回归）、掩码份额双侧合成对拍、列分批多批场景。
+# 仅 Linux（SEAL IMPORTED 目标仅 NCS 构建树存在——本地 Windows 无
+# ~/seal-build-m1；同 net_test 平台门控）。ops_test 追加 he 组（链接锚 +
+# LocalPlain W 形态适配在用例内）——ops_test 同批 -fexceptions
+# （include he_bfv.h -> seal.h 的头文件链，见 src/CMakeLists.txt SEAL 例外注）。
+if(UNIX AND NOT APPLE AND NOT WIN32)
+  set_source_files_properties(ops_test.cc PROPERTIES COMPILE_OPTIONS "-fexceptions")
+  set_source_files_properties(he_test.cc PROPERTIES COMPILE_OPTIONS "-fexceptions")
+
+  add_executable(he_test he_test.cc)
+  target_link_libraries(he_test PRIVATE scl_he scl_prg scl_utils)
+  target_compile_features(he_test PRIVATE cxx_std_20)
+
+  add_test(NAME he_test COMMAND he_test)
+endif()
+
 # ops：注册表集成（list/meta/SecurityLevel）、matmul 明文对拍（W 份额/明文
 # 两形态）、relu 对拍（负/零/正/边界 + PBT 100）、mini 网络层链
 # （matmul→trunc→relu 对拍）、物料不足错误路径、定点 headroom（M1-6.1-7；

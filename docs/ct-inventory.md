@@ -51,6 +51,13 @@
 
 > 注：NP Base OT（base_ot.cpp）无 SCL_CT 标注——公钥协议、仅离线 bootstrap 一次（非热路径），choice bit b 的分支（C^b/T^{-1}）为公钥协议非热路径的已知时延面（BN 域对象无法掩码选择），M2 Silent OT 重写时统一重构（base_ot.cpp 头注 CT 注记如实声明）。
 
+### crypto/he —— SEAL BFV 封装（M2-6.3-2 分析豁免）
+
+| 函数 | 所在文件 | 状态 | ct-grind 用例 |
+|---|---|---|---|
+| HeContext 全接口（keygen/from_public_only/encrypt_row/matmul_row/decrypt_row + choose_params/plan_columns 家族） | src/crypto/he/he_bfv.cpp | **经分析无秘密参与分支，豁免 SCL_CT 标注**（M2-6.3-2 审计登记）：全部分支仅作用于公开 shape/参数（K/n/值域检查、列批 plan、峰位索引——均公开元数据）；密文/明文载荷循环为直线无分支算术（memset + 打包 + 卷积式累加）。SEAL 内部（Encryptor/Evaluator/Decryptor）是第三方密码学库——BFV 运算是 NTT 域多项式代数，无秘密相关分支（密文系数不参与任何分支条件）；sk 分支不存在（sk 只进解密内积）。掩码 m_j 的 mod 采样分支于 Prg 输出（秘密）——采样本身无分支（单一 `%` 指令序列）。安全性注记：HE 密文的解密时间在明文域侧信道（密钥/密文侧为 SEAL 内部实现）是 SEAL 的实现面——本层不封装 SEAL 内部计时行为（与 core dump 风险同级的外部依赖声明） | 无（无秘密参与分支——ct-grind 不适用；SEAL 内部计时面为第三方声明项） |
+| MatMulHeBackend::online/offline | src/ops/backends/he/matmul_he.cpp | **豁免**（同上语义）：分支仅于公开元数据（InputKind kind/角色 is_server/shape——SCL_CT_PUB）；载荷循环为直线环运算（SCL_WRAPAROUND 标注） | 无 |
+
 ### share/ —— 截断、A↔B 转换中秘密参与分支的代码
 
 | 函数 | 所在文件 | 状态 | ct-grind 用例 |
