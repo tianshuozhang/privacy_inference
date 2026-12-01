@@ -100,3 +100,17 @@ if(UNIX AND NOT APPLE AND NOT WIN32)
   target_compile_features(net_test PRIVATE cxx_std_20)
   add_test(NAME net_test COMMAND net_test)
 endif()
+
+# conv/pool：M2-6.3-4 im2col 卷积 + AvgPool（development-plan.md §6.3-4）——
+# im2col 重排 PBT（100 随机张量明文 vs share 域 reveal 对拍）、SecureConv
+# 端到端对拍（随机输入+权重，pad=0/pad=2+stride=1/pad=1+stride=2 配置，
+# exact-match）、bias 并入、AvgPool 2 幂（trunc log2(k) 零误差路径）与非
+# 2 幂（inv_k+trunc 语义对拍 exact-match + 真实均值偏差上界断言）两路径、
+# LeNet conv 前缀链对拍（conv(1→6,5x5,p2)→pool2x2→conv(6→16,5x5,p0)→
+# pool2x2→展平 400，对拍明文链——M1 fc 链欠的 conv 前缀补全）。
+add_executable(ops_conv_test ops_conv_test.cc)
+target_link_libraries(ops_conv_test PRIVATE scl_ops scl_share scl_prg)
+target_include_directories(ops_conv_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(ops_conv_test PRIVATE cxx_std_20)
+
+add_test(NAME ops_conv_test COMMAND ops_conv_test)

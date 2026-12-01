@@ -138,7 +138,9 @@ target_include_directories(scl_ops_backends PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_ops_backends PUBLIC cxx_std_20)
 
 add_library(scl_ops STATIC
+  ops/conv/conv.cpp
   ops/matmul/matmul.cpp
+  ops/pool/pool.cpp
   ops/relu/relu.cpp)
 target_link_libraries(scl_ops PUBLIC scl_ops_backends scl_share scl_runtime scl_registry scl_utils)
 target_include_directories(scl_ops PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
