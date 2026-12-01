@@ -97,7 +97,8 @@ target_compile_features(scl_share PUBLIC cxx_std_20)
 # 日志；NCS 实测可用）。BN_* 集中隔离于 base_ot.cpp（coding-standard §P3）。
 add_library(scl_ot STATIC
   crypto/ot/base_ot.cpp
-  crypto/ot/iknp.cpp)
+  crypto/ot/iknp.cpp
+  crypto/ot/silent_ot.cpp)
 target_link_libraries(scl_ot PUBLIC scl_prg scl_utils)
 target_include_directories(scl_ot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_ot PUBLIC cxx_std_20)

@@ -42,6 +42,12 @@
 | iknp_sender_base_ot_step2（sender e 选择：e_{s_j}，s 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：sel = e0 ^ ((e0^e1)&-s_j) 掩码选择；Q 列散写按公开坐标） | tests/ct/（M2） |
 | iknp_sender_transfer（y 掩码：q_i ⊕ b·s，s 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：v_b = q ^ (s & -b) 掩码算术；b 是公开消息侧索引） | tests/ct/（M2） |
 | iknp_receiver_open（y_{r_i} 选择，r_i 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：sel = y0 ^ ((y0^y1)&-r_i) 掩码选择，无 if(r_i)） | tests/ct/（M2） |
+| silent_sender_base_ot_step2（sender e 选择：e_{s_j}，s 秘密；LS-IKNP） | src/crypto/ot/silent_ot.cpp | 已登记（M2-6.3-1：sel = e0 ^ ((e0^e1)&-s_j) 掩码选择；Q_base 列散写按公开坐标——payload 16B 恒定） | tests/ct/（M2） |
+| silent_receiver_base_ot_step2（receiver 列掩码：T_base_{*,j} ⊕ r_base，r_base 秘密） | src/crypto/ot/silent_ot.cpp | 已登记（M2-6.3-1：col/col_masked 位写入全部掩码算术，无 if(r_base_k)；payload 对恒 16B——离线通信 O(κ) 核心） | tests/ct/（M2） |
+| silent_sender_pads（关联掩码：q_i ⊕ b·s，s 秘密；raw correlate 模式） | src/crypto/ot/silent_ot.cpp | 已登记（M2-6.3-1：v_b = q ^ (s & -b) 掩码算术；q_i = A-行加权行和（A 公开分支 SCL_CT_PUB）；b 公开索引） | tests/ct/（M2） |
+| silent_sender_transfer（y 掩码：q_i ⊕ b·s；b⊕d_i 公开索引，d 帧公开值） | src/crypto/ot/silent_ot.cpp | 已登记（M2-6.3-1：同 pads 掩码结构；消息侧索引 b⊕d_i 公开） | tests/ct/（M2） |
+| silent_receiver_make_flip（flip 导出：d_i = c_i ⊕ r_i，r_i 秘密） | src/crypto/ot/silent_ot.cpp | 已登记（M2-6.3-1：逐位 XOR 无分支——r_i 经移位提取进算术，无 if(r_i)） | tests/ct/（M2） |
+| silent_receiver_open（y_{r_i} 选择，r_i 秘密） | src/crypto/ot/silent_ot.cpp | 已登记（M2-6.3-1：sel = y0 ^ ((y0^y1)&-r_i) 掩码选择，无 if(r_i)） | tests/ct/（M2） |
 
 > 注：NP Base OT（base_ot.cpp）无 SCL_CT 标注——公钥协议、仅离线 bootstrap 一次（非热路径），choice bit b 的分支（C^b/T^{-1}）为公钥协议非热路径的已知时延面（BN 域对象无法掩码选择），M2 Silent OT 重写时统一重构（base_ot.cpp 头注 CT 注记如实声明）。
 

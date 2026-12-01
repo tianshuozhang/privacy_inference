@@ -52,6 +52,16 @@ target_compile_features(ot_test PRIVATE cxx_std_20)
 
 add_test(NAME ot_test COMMAND ot_test)
 
+# silent_ot：LS-IKNP Silent OT（离线 e_frame O(κ) 恒定 vs IKNP O(κ·m'/8)）——
+# 双视角离线单测、chosen 1000 对批量、raw correlate 语义、KOS 篡改检出、
+# 与 IKNP 功能一致性对拍（同 choice 向量 OT 语义双侧满足）、离线通信量
+# 对比打印（M2-6.3-1；实验性状态见 silent_ot.h 头注"局限"声明）
+add_executable(ot_silent_test ot_silent_test.cc)
+target_link_libraries(ot_silent_test PRIVATE scl_ot scl_prg)
+target_compile_features(ot_silent_test PRIVATE cxx_std_20)
+
+add_test(NAME ot_silent_test COMMAND ot_silent_test)
+
 # fss：DCF PBT 1000 随机、16-bit 全遍历 65536 点、边界 case、
 # Gen/Eval 双视角独立单测（M1-6.1-6）
 add_executable(fss_test fss_test.cc)
