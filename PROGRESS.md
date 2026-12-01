@@ -1,14 +1,15 @@
 # PROGRESS
 
-- 当前里程碑: M2（进行中；6.3-1 完成）
-- 已完成任务: 6.1-1 ~ 6.1-9 + M1 里程碑验收 + 6.3-1（Silent OT）
-- M2 进行中: 6.3-2/3（HE(BFV) MatMul 后端，子 agent 并行）
+- 当前里程碑: M2（进行中；6.3-1、6.3-4 完成）
+- 已完成任务: 6.1-1 ~ 6.1-9 + M1 里程碑验收 + 6.3-1（Silent OT）+ 6.3-4（Conv im2col + AvgPool）
+- M2 进行中: 6.3-2/3（HE(BFV) MatMul 后端——中断后文件已就位本地，待续跑：参数联动探针在 NCS ~/tmp_m23 已完成 6 个，缺 he_test/ops 集成/ctest 验证）
 - M1 验收记录: ctest 15/15 绿（NCS，含 net_test 真实 TCP loopback 1001 帧/向）；MNIST fc 链 10/10 预测一致（100%）max|logit err|=0（合成数据，真数据为债务）；微基准出表（matmul 64³ 0.35ms / 128³ 3.7ms / 512×1024×512 2.63s；relu n=10³ 0.70s → n=10⁶ 700s——DCF 参考实现为 M2 优化点；全部 exact-match 100%，scl-bench/1.0 schema）；SEAL v4.7.3 aarch64 试编译+BFV 冒烟通过
 - 阻塞/债务: [重要：DCF Gen 隐私局限（Δ 公开可恢复 α_i，M2 标准构造 eprint 2018/707 重写）；"ot" matmul 为 Beaver triple dealer 版（M2 换 IKNP 交互式生成）；MNIST 真数据未接入（合成数据）；LeNet conv/pool 未接入（M1 为 fc 子链）；legacy Lenet.py fc=800-500-10 变体差异；MP-SPDZ 对拍降级为全遍历+PBT；NP H=AES-PRF；check-self-contained.sh；clang 工具链 NCS 未装；ct-grind/dudect 用例；AVX2 后端；IKNP 批量优化；截断受限域泄露面 M2 edBits 对比；乘法误差断言；Z32 打包；CostModel 校准；relu_fss 零拷贝；online() malloc hook；bench schema network 字段（WAN/netem）]
 - 上次全量验收: 2026-12-01 M1 里程碑验收通过（e6a0828，ctest 15/15）
 - 文档版本: v1.3（§5.3 IBackendKernel 修订：online 返回 Result、新增 bind()、指针计数）
 
 ## 决策日志
+- 2026-12-01: 6.3-4 conv→matmul 横向依赖决策：经注册表运行时 lookup（无编译期横向 include——§2.2 "Conv 统一 im2col→MatMul" 与 §5.1-5 禁横向的张力如此消解）。SEAL CMake 接入定稿（HE 子 agent）：IMPORTED 指向预构建树 ~/seal-build-m1（SCL_SEAL_SRC/SCL_SEAL_BUILD 变量可配不硬编码），SEAL v4.7.3 版本冻结不随主库重编。conv 中断遗留 3 bug 修复记录：操作数错位（y=W·im2col(x) 对接）、LocalPlain W 壳内份额化（client 显式拒绝）、测试 UAF（lambda 局部 vector 悬垂）。
 - 2026-12-01: 6.3-1 Silent OT 定稿：LS-IKNP（线性种子扩张，VOS 系无噪声子路线）——离线 e 帧 O(κ)=4096B 恒定（vs IKNP 线性；m=10⁴ 降 79.6×）。放弃 PCG-LPN（LPN 参数不可核对，静默安全风险）与 soft-spoken（复杂度）。**chosen 模式实验性定级**：d 帧公开后 choice 约束在公开陪集（子空间成员测试可定位结构化 choice）——choice 隐私敏感场景用 IKNP 或 raw correlate 模式；raw correlate 零在线通信（M4 TEE 物料/未来 PSI 复用口）。
 - 2026-11-30: 6.1-8 完成。schema 冻结：benchmarks/SCHEMA.md v1.0（"scl-bench/1.0"——字段：算子/后端/形状/时延三段/通信量两段（IChannel 计数器双方合计口径）/SecurityLevel/精度/迭代数/环境元数据；CSV 扁平化同字段；测量口径：steady_clock 中位数、预热 1+5 迭代、dealer 物料生成不计入时延、M1 SimChannel=loopback LAN 语义）。sim.h 扩展（不重构 6.1-7 部分）：dealer_put_trunc（受限域 ρ 均匀采样）、channel0()/channel1()（基准通信量取数口）。trunc 物料生成归 sim/ dealer（share 层零 crypto：trunc 无 DCF key 关联语义，无后端生成器——与 triple/relu 的后端生成器归属差异）。fc 链 bias 并入：加法份额化（P0 +bias、P1 +0），无交互。examples/mnist_lenet 独立可执行不进 ctest（核心逻辑测试化副本 = tests/sim_test.cc，LeNet fc 链缩小型 64-32-16-8）；bench 不进 ctest（性能测试单独跑）。TU 拉入锚（静态注册表）在 mnist_lenet/bench_* 落地（sim_test 初版遗漏致"backend not bound"——NCS 实测修复）。
 - 2026-11-30: development-plan.md v1.0 冻结（外部评审 9 项必改已落实）；coding-standard.md v1.0 冻结。
