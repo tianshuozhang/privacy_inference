@@ -32,3 +32,20 @@ target_include_directories(bench_relu PRIVATE
   ${CMAKE_SOURCE_DIR}/benchmarks
   ${CMAKE_SOURCE_DIR}/tests)
 target_compile_features(bench_relu PRIVATE cxx_std_20)
+
+# bench_pika_comparison：M2-6.3-8 Pika/Cheetah 口径对比表（§6.3-8、§3.1、§4.2）。
+# 跑代表性 matmul-ot/matmul-he/relu-fss/relu-gc 微基准（ResNet-50 per-layer shape），
+# 输出我们的数字 vs Pika 论文数字的对比表（JSON+CSV + stderr 人类可读表）。
+# WAN 塑形：tc/netem（若不可用标注 loopback-unshaped）。
+# -fexceptions：含 he 后端（SEAL 头例外，同 bench_matmul）。
+# 链接 scl_garble（gc relu 后端——relu_gc.cpp）。
+set_source_files_properties(bench_pika_comparison.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions")
+add_executable(bench_pika_comparison
+  bench_pika_comparison.cpp
+  bench_framework.cpp)
+target_link_libraries(bench_pika_comparison PRIVATE scl_ops scl_share scl_prg scl_he)
+target_include_directories(bench_pika_comparison PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/benchmarks
+  ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(bench_pika_comparison PRIVATE cxx_std_20)

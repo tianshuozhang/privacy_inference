@@ -149,3 +149,14 @@ target_link_libraries(convert_test PRIVATE scl_share scl_prg)
 target_compile_features(convert_test PRIVATE cxx_std_20)
 
 add_test(NAME convert_test COMMAND convert_test)
+
+# cifar_resnet：M2-6.3-7 CIFAR ResNet-18 简化版 sim 链对拍测试
+# （development-plan.md §6.3-7——conv→relu→avgpool→fc 全链两方仿真 vs 明文
+# oracle exact-match；缩小网络形态 3x32x32 -> conv4 -> pool2x2 -> fc 10）。
+# 简化声明同 examples/cifar_resnet（AvgPool 替代 MaxPool、无 BN、合成权重）。
+add_executable(cifar_resnet_test cifar_resnet_test.cc)
+target_link_libraries(cifar_resnet_test PRIVATE scl_ops scl_share scl_prg)
+target_include_directories(cifar_resnet_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(cifar_resnet_test PRIVATE cxx_std_20)
+
+add_test(NAME cifar_resnet_test COMMAND cifar_resnet_test)

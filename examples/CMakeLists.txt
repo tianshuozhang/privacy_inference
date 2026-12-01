@@ -1,4 +1,4 @@
-# examples/ 构建（development-plan.md §6.1-8、§5.4）
+# examples/ 构建（development-plan.md §6.1-8、§5.4、§6.3-7 CIFAR ResNet-18）
 #
 # examples 不进 ctest（独立可执行示例——验证/演示用途；其核心逻辑的测试化
 # 副本进 tests/sim_test.cc）。
@@ -10,3 +10,12 @@ target_include_directories(mnist_lenet PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/tests)
 target_compile_features(mnist_lenet PRIVATE cxx_std_20)
+
+# cifar_resnet：M2-6.3-7 CIFAR ResNet-18 端到端示例（conv→relu→pool→fc 全链
+# 两方仿真 vs 明文对拍；AvgPool 替代 MaxPool，合成权重——简化声明见 .cc 头注）。
+add_executable(cifar_resnet cifar_resnet/cifar_resnet.cc)
+target_link_libraries(cifar_resnet PRIVATE scl_ops scl_share scl_prg)
+target_include_directories(cifar_resnet PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(cifar_resnet PRIVATE cxx_std_20)
