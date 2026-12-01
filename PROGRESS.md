@@ -1,8 +1,8 @@
 # PROGRESS
 
-- 当前里程碑: M2（进行中；6.3-1/4/2-3/5 完成）
-- 已完成任务: 6.1-1 ~ 6.1-9 + M1 里程碑验收 + 6.3-1（Silent OT）+ 6.3-4（Conv im2col + AvgPool）+ 6.3-2/3（HE(BFV) MatMul 后端）+ 6.3-5（GC 比较后端）
-- M2 进行中: 6.3-6（edBits）→ 6.3-7（CIFAR ResNet-18）→ 6.3-8（微基准 Pika 口径）→ 6.3-9（DCF 性能债）
+- 当前里程碑: M2（进行中；6.3-1/4/2-3/5/6 完成）
+- 已完成任务: 6.1-1 ~ 6.1-9 + M1 里程碑验收 + 6.3-1（Silent OT）+ 6.3-4（Conv im2col + AvgPool）+ 6.3-2/3（HE(BFV) MatMul 后端）+ 6.3-5（GC 比较后端）+ 6.3-6（edBits A↔B + 确定性截断）
+- M2 进行中: 6.3-7（CIFAR ResNet-18）→ 6.3-8（微基准 Pika 口径）→ 6.3-9（DCF 性能债）
 - M1 验收记录: ctest 15/15 绿（NCS，含 net_test 真实 TCP loopback 1001 帧/向）；MNIST fc 链 10/10 预测一致（100%）max|logit err|=0（合成数据，真数据为债务）；微基准出表（matmul 64³ 0.35ms / 128³ 3.7ms / 512×1024×512 2.63s；relu n=10³ 0.70s → n=10⁶ 700s——DCF 参考实现为 M2 优化点；全部 exact-match 100%，scl-bench/1.0 schema）；SEAL v4.7.3 aarch64 试编译+BFV 冒烟通过
 - 阻塞/债务: [重要：DCF Gen 隐私局限（Δ 公开可恢复 α_i，M2 标准构造 eprint 2018/707 重写）；"ot" matmul 为 Beaver triple dealer 版（M2 换 IKNP 交互式生成）；MNIST 真数据未接入（合成数据）；LeNet conv/pool 未接入（M1 为 fc 子链）；legacy Lenet.py fc=800-500-10 变体差异；MP-SPDZ 对拍降级为全遍历+PBT；NP H=AES-PRF；check-self-contained.sh；clang 工具链 NCS 未装；ct-grind/dudect 用例；AVX2 后端；IKNP 批量优化；截断受限域泄露面 M2 edBits 对比；乘法误差断言；Z32 打包；CostModel 校准；relu_fss 零拷贝；online() malloc hook；bench schema network 字段（WAN/netem）]
 - 上次全量验收: 2026-12-01 M2-6.3-5 干净树 309e369 NCS ctest 19/19 绿（GC 比较后端：半门 garble + Millionaires' + SecureReLU("gc")）
