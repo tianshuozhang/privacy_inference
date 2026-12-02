@@ -256,3 +256,14 @@ target_include_directories(m4_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
 target_compile_features(m4_test PRIVATE cxx_std_20)
 
 add_test(NAME m4_test COMMAND m4_test)
+
+# adversary：M4-6.5-8 恶意行为注入测试集——在线协议级 deviate（伪造 e'）
+# 的数值效果验证（y' 偏离 + 输入侧 MAC 自洽）；MAC/FSS/TEE/物料四层
+# 注入检出已由 mac_test/fss_verify_test/m4_test 实证（§7.4 安全自检）。
+# 在线通道级 hook（TamperChannel 装饰器）记 M5 debt。
+add_executable(adversary_test adversary/adversary_test.cc)
+target_link_libraries(adversary_test PRIVATE scl_ops scl_share scl_prg)
+target_include_directories(adversary_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(adversary_test PRIVATE cxx_std_20)
+
+add_test(NAME adversary_test COMMAND adversary_test)
