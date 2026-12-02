@@ -1,6 +1,7 @@
 # PROGRESS
 
-- 当前里程碑: **M3 ✅ 全部完成（6.4-1~7，ad064ec 收尾）+ M4 ✅ 基本完成（5+1/9）** → 仅剩 M5（发布）
+- 当前里程碑: **项目 0.1.0 发布完成（v0.1.0 tag，a401d5e）——M1~M5 全里程碑闭环**
+- **M5（a401d5e）**: LICENSE Apache-2.0 + NOTICE（三方逐一核对）/ Doxygen 配置 + docs/tutorial.md 三主题教程 / GitHub Actions x86 CI / wheel 实测构建（NCS pip wheel + import OK；auditwheel 合规 debt）/ README 终版（M1-M5 全 ✅、honesty section 扩）/ v0.1.0 tag
 - **M3 收尾（ad064ec）**: pybind11 绑定（NCS import/5 组单测 PASS；pybind11 3.1.0 RTTI/异常/PIC/lstdc++ 四坑实证记录）+ BERT-mini 端到端（对拍 proto≈oracle 320ms/260MB；**Goldschmidt 拒绝域发现**：合成权重 var 超精度带——sanctioned 公开预缩放解决，真实权重需重定标）+ bench_transformer/bench_bert（**softmax n=768 超域发现**：z0 按 n=8 定标需重定——M3+ debt）
 - **M4 已落地**（各任务独立提交，NCS ctest 逐项递增 24→29 全绿）：
   6.5-1 MAC 认证层（2fd7361：SPDZ global MAC/check_mac 恶意双向检出实测）；
