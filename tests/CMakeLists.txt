@@ -189,3 +189,34 @@ target_include_directories(transformer_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
 target_compile_features(transformer_test PRIVATE cxx_std_20)
 
 add_test(NAME transformer_test COMMAND transformer_test)
+
+# mac：M4-6.5-1 SPDZ MAC 认证层测试（development-plan.md §7.2/§7.4）——
+# bootstrap α 份额和、split_secret_mac 份额/MAC 关系（PBT 100）、check_mac
+# 诚实通过（100 轮随机挑战）、恶意注入（数据/MAC 份额篡改均检出
+# kVerificationFailed——abort-with-detection 语义）、线性代数关系保持。
+add_executable(mac_test mac_test.cc)
+target_link_libraries(mac_test PRIVATE scl_share scl_prg)
+target_compile_features(mac_test PRIVATE cxx_std_20)
+
+add_test(NAME mac_test COMMAND mac_test)
+
+# pybind：M3-6.4-4 Python 绑定单测（development-plan.md §6.4-4）——
+# SCL_BUILD_PYBIND 且 pybind11 CONFIG 找到时（sharea 模块存在于 build 目录）
+# 注册 ctest；解释器经缓存变量 SCL_PYTHON 可覆盖（默认 NCS venv
+# ~/envs/ppml/bin/python3——find_program 在无外网 NCS 上对本机 venv 不可靠，
+# 硬编码可覆盖缓存变量最稳）。PYTHONPATH 指向 build 目录（模块输出处）。
+# 手动跑法（文档化）：PYTHONPATH=<build_dir> <python> tests/py/pybind_test.py。
+if(SCL_BUILD_PYBIND AND TARGET sharea)
+  set(SCL_PYTHON "$ENV{HOME}/envs/ppml/bin/python3" CACHE STRING
+      "Python interpreter for pybind tests")
+  if(EXISTS "${SCL_PYTHON}")
+    add_test(
+      NAME pybind_test
+      COMMAND "${SCL_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/py/pybind_test.py")
+    set_tests_properties(pybind_test PROPERTIES
+      ENVIRONMENT "PYTHONPATH=${CMAKE_BINARY_DIR}")
+  else()
+    message(STATUS "tests/py: SCL_PYBIN ${SCL_PYTHON} not found -- "
+                   "run pybind_test.py manually with PYTHONPATH=<build_dir>")
+  endif()
+endif()

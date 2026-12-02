@@ -13,6 +13,13 @@
 # （utils/registry/crypto/share/ops/runtime/api）识别层级归属。
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 
+# PIC：M3-6.4-4 pybind 模块（api/，MODULE 共享对象）链接 scl_* 静态库——
+# 共享对象内全部代码必须位置无关（NCS 实测：非 PIC 归档成员的
+# R_AARCH64_ADR_PREL_PG_HI21 重定位链接期报错）。整 src/ 子目录统一
+# POSITION_INDEPENDENT_CODE（可执行目标链接 PIC 归档不受影响——既有
+# ctest 语义不变；代码体积/性能微差，报告声明）。
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 # utils：安全擦除实现（header-only 部分：result.h；secure_wipe 需要 .cpp）
 add_library(scl_utils STATIC
   utils/secure_wipe.cpp)
@@ -85,7 +92,8 @@ add_library(scl_share STATIC
   share/quantize.cpp
   share/triple.cpp
   share/convert.cpp
-  share/deterministic_truncation.cpp)
+  share/deterministic_truncation.cpp
+  share/mac.cpp)
 target_link_libraries(scl_share PUBLIC scl_runtime scl_registry scl_fss scl_utils)
 target_include_directories(scl_share PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_share PUBLIC cxx_std_20)
@@ -220,3 +228,7 @@ add_library(scl_ops STATIC
 target_link_libraries(scl_ops PUBLIC scl_ops_backends scl_share scl_runtime scl_registry scl_utils)
 target_include_directories(scl_ops PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_ops PUBLIC cxx_std_20)
+
+# api/：pybind11 Python 绑定（M3-6.4-4，src/api/CMakeLists.txt——option
+# SCL_BUILD_PYBIND 默认 ON；pybind11 未找到时 message(STATUS) 跳过）。
+add_subdirectory(api)
