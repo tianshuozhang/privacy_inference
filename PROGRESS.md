@@ -1,6 +1,7 @@
 # PROGRESS
 
-- 当前里程碑: M3（进行中；6.4-1/2/7 完成，6.4-3 融合/6.4-4 pybind11/6.4-5 BERT/6.4-6 bench 待做）
+- 当前里程碑: M3（进行中；6.4-1/2/7 完成 + **namespace 迁移完成**；6.4-3/4/5/6 待做）
+- **2026-12-02 namespace 迁移落地（98a1b30）**：全库 scl→sharea（125 文件），头守卫 SHAREA_*_H_，宏/CMake 目标保留 SCL_/scl_*；NCS ctest 23/23 绿；repo 已改名 libsharea（README v2 参考 CrypTen/MP-SPDZ 模式）
 - M3 第一轮: Transformer 四算子（GELU 偶函数饱和涌现+Chebyshev / Softmax Newton / LayerNorm Goldschmidt 10 轮 / Embedding 双 Beaver 行选择 m 不上信道）+ poly2 后端（7 段单项式基证明）+ VerifySession 直通；NCS 干净树 2ae4ff1 ctest 23/23 绿；数值验证 GELU 1.38e-4 / Softmax 6.1e-4
 - M2 验收记录: ctest 21/21 绿（NCS aarch64 干净树 7d0105e）；DCF 性能债修复 relu n=10^6 700s→1.88s（372×，exact-match 100%）；CIFAR ResNet-18(mini) 对拍 MATCH max err=0；HE(BFV) matmul 后端全量绿；Silent OT 离线通信 O(κ) 恒定；GC/edBits/确定性截断全绿
 - 已完成任务: 6.1-1 ~ 6.1-9 + M1 里程碑验收 + M2 全部（6.3-1/2-3/4/5/6/7-8/9）
