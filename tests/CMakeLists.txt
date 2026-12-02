@@ -220,3 +220,11 @@ if(SCL_BUILD_PYBIND AND TARGET sharea)
                    "run pybind_test.py manually with PYTHONPATH=<build_dir>")
   endif()
 endif()
+
+# rss：M4-6.5-2 3PC RSS 层测试——triple 拆分三方和、Beaver 代数
+# （三方本地合成验证——完整三方拓扑编排记 M4 runtime debt）。
+add_executable(rss_test rss_test.cc)
+target_link_libraries(rss_test PRIVATE scl_share scl_prg)
+target_compile_features(rss_test PRIVATE cxx_std_20)
+
+add_test(NAME rss_test COMMAND rss_test)

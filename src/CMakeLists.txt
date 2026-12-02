@@ -93,7 +93,8 @@ add_library(scl_share STATIC
   share/triple.cpp
   share/convert.cpp
   share/deterministic_truncation.cpp
-  share/mac.cpp)
+  share/mac.cpp
+  share/rss.cpp)
 target_link_libraries(scl_share PUBLIC scl_runtime scl_registry scl_fss scl_utils)
 target_include_directories(scl_share PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_share PUBLIC cxx_std_20)
