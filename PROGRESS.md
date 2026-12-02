@@ -1,6 +1,7 @@
 # PROGRESS
 
-- 当前里程碑: M3（进行中；6.4-1/2/7 完成 + **namespace 迁移完成**；6.4-3/4/5/6 待做）
+- 当前里程碑: M3（进行中；6.4-1/2/7/3 完成 + namespace 迁移完成；**6.4-4 pybind11 / 6.4-5 BERT / 6.4-6 bench 待做**——M3 负责 agent 被用户终止，待指示续启）
+- M3 第二轮（04afbf5）: ln_fused 算子融合（BLB 路线）+ LayerNorm/Embedding 对拍测试补齐 + **LayerNorm √2 增益 bug 修复**（根因：h=(3−u)/2 份额代数写成 −2·u_i 加倍预乘 → 不动点 √(2/v) 整体 √2 放大——实测 y/ref=1.4142 吻合锁定）+ 物料账单修正（trunc(s,1)×11/trunc(2s,1)×11）；干净树 ctest 23/23
 - **2026-12-02 namespace 迁移落地（98a1b30）**：全库 scl→sharea（125 文件），头守卫 SHAREA_*_H_，宏/CMake 目标保留 SCL_/scl_*；NCS ctest 23/23 绿；repo 已改名 libsharea（README v2 参考 CrypTen/MP-SPDZ 模式）
 - M3 第一轮: Transformer 四算子（GELU 偶函数饱和涌现+Chebyshev / Softmax Newton / LayerNorm Goldschmidt 10 轮 / Embedding 双 Beaver 行选择 m 不上信道）+ poly2 后端（7 段单项式基证明）+ VerifySession 直通；NCS 干净树 2ae4ff1 ctest 23/23 绿；数值验证 GELU 1.38e-4 / Softmax 6.1e-4
 - M2 验收记录: ctest 21/21 绿（NCS aarch64 干净树 7d0105e）；DCF 性能债修复 relu n=10^6 700s→1.88s（372×，exact-match 100%）；CIFAR ResNet-18(mini) 对拍 MATCH max err=0；HE(BFV) matmul 后端全量绿；Silent OT 离线通信 O(κ) 恒定；GC/edBits/确定性截断全绿
