@@ -1,0 +1,53 @@
+{
+  "schema": "scl-bench/1.0",
+  "kind": "micro",
+  "environment": {
+    "host": "ncs-aarch64",
+    "arch": "aarch64",
+    "compiler": "gcc 10.3.1",
+    "build_type": "Release",
+    "timestamp_utc": "2026-12-01T00:00:00Z"
+  },
+  "records": [
+    {
+      "op": "matmul",
+      "backend": "ot",
+      "shape": "lan:64x64x64",
+      "iterations": 3,
+      "latency": {"e2e_ns": 0, "online_ns": 0, "offline_ns": 0},
+      "comm": {"online_bytes": 0, "offline_bytes": 0},
+      "security_level": "semi-honest",
+      "accuracy": {"kind": "exact-match", "max_abs_err": 0, "match_rate": 1.0}
+    },
+    {
+      "op": "matmul",
+      "backend": "he",
+      "shape": "lan:64x64x64",
+      "iterations": 3,
+      "latency": {"e2e_ns": 0, "online_ns": 0, "offline_ns": 0},
+      "comm": {"online_bytes": 0, "offline_bytes": 0},
+      "security_level": "semi-honest",
+      "accuracy": {"kind": "exact-match", "max_abs_err": 0, "match_rate": 1.0}
+    },
+    {
+      "op": "relu",
+      "backend": "fss",
+      "shape": "lan:n=10000",
+      "iterations": 3,
+      "latency": {"e2e_ns": 0, "online_ns": 0, "offline_ns": 0},
+      "comm": {"online_bytes": 0, "offline_bytes": 0},
+      "security_level": "semi-honest",
+      "accuracy": {"kind": "exact-match", "max_abs_err": 0, "match_rate": 1.0}
+    },
+    {
+      "op": "relu",
+      "backend": "gc",
+      "shape": "lan:n=10000",
+      "iterations": 2,
+      "latency": {"e2e_ns": 0, "online_ns": 0, "offline_ns": 0},
+      "comm": {"online_bytes": 0, "offline_bytes": 0},
+      "security_level": "semi-honest",
+      "accuracy": {"kind": "exact-match", "max_abs_err": 0, "match_rate": 1.0}
+    }
+  ]
+}
