@@ -247,3 +247,12 @@ target_link_libraries(fss_verify_test PRIVATE scl_fss scl_prg)
 target_compile_features(fss_verify_test PRIVATE cxx_std_20)
 
 add_test(NAME fss_verify_test COMMAND fss_verify_test)
+
+# m4：M4-6.5-6/7 TEE 物料源（签名校验/篡改检出）+ SecurityLevel 过滤
+# （semi-honest 混入恶意管线拒）+ 链尾全局一致性（fusion 输出 check_mac）。
+add_executable(m4_test m4_test.cc)
+target_link_libraries(m4_test PRIVATE scl_ops scl_share scl_prg)
+target_include_directories(m4_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(m4_test PRIVATE cxx_std_20)
+
+add_test(NAME m4_test COMMAND m4_test)

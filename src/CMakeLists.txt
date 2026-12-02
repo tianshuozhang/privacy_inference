@@ -67,7 +67,8 @@ add_library(scl_runtime STATIC
   runtime/channel.cpp
   runtime/material.cpp
   runtime/party.cpp
-  runtime/thread_pool.cpp)
+  runtime/thread_pool.cpp
+  runtime/scheduler.cpp)
 target_link_libraries(scl_runtime PUBLIC scl_prg scl_registry scl_utils)
 target_include_directories(scl_runtime PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_runtime PUBLIC cxx_std_20)
@@ -209,6 +210,7 @@ add_library(scl_ops_backends STATIC
   ops/backends/fss/relu_fss.cpp
   ops/backends/fss/material_gen.cpp
   ops/backends/gc/relu_gc.cpp
+  ops/backends/tee/tee_material.cpp
   ops/backends/gc/material_gen.cpp
   ops/backends/he/matmul_he.cpp
   ops/backends/poly/poly2.cpp
