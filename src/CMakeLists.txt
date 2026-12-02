@@ -200,6 +200,7 @@ set_source_files_properties(ops/backends/he/matmul_he.cpp PROPERTIES
 # material_gen.h 头注：生成侧归后端层，share/ 只留纯数据契约）。
 add_library(scl_ops_backends STATIC
   ops/backends/ot/matmul_ot.cpp
+  ops/backends/ot/triple_ot.cpp
   ops/backends/ot/fusion_matmul.cpp
   ops/backends/ot/material_gen.cpp
   ops/backends/ot/gelu_ot.cpp
@@ -215,7 +216,7 @@ add_library(scl_ops_backends STATIC
   ops/backends/he/matmul_he.cpp
   ops/backends/poly/poly2.cpp
   ops/backends/poly/material_gen.cpp)
-target_link_libraries(scl_ops_backends PUBLIC scl_share scl_fss scl_garble scl_he scl_runtime scl_registry scl_utils)
+target_link_libraries(scl_ops_backends PUBLIC scl_share scl_fss scl_garble scl_he scl_ot scl_runtime scl_registry scl_utils)
 target_include_directories(scl_ops_backends PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_ops_backends PUBLIC cxx_std_20)
 

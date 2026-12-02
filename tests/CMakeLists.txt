@@ -267,3 +267,12 @@ target_include_directories(adversary_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
 target_compile_features(adversary_test PRIVATE cxx_std_20)
 
 add_test(NAME adversary_test COMMAND adversary_test)
+
+# triple_ot：IKNP 交互式 Beaver triple 生成测试（债务接线）——份额
+# 关系 PBT 50（c0+c1≡ab）+ 池化键兼容（type/shape 与 dealer 版同构）。
+add_executable(triple_ot_test triple_ot_test.cc)
+target_link_libraries(triple_ot_test PRIVATE scl_ops scl_ot scl_share scl_prg)
+target_include_directories(triple_ot_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(triple_ot_test PRIVATE cxx_std_20)
+
+add_test(NAME triple_ot_test COMMAND triple_ot_test)
