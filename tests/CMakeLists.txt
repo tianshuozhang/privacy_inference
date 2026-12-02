@@ -239,3 +239,11 @@ target_include_directories(fusion_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
 target_compile_features(fusion_test PRIVATE cxx_std_20)
 
 add_test(NAME fusion_test COMMAND fusion_test)
+
+# fss_verify：M4-6.5-5 DCF cut-and-choose 验证测试——诚实 key 对通过、
+# 恶意篡改 key 检出（abort-with-prob≥1−2^-k 语义实测）、k 边界拒绝。
+add_executable(fss_verify_test fss_verify_test.cc)
+target_link_libraries(fss_verify_test PRIVATE scl_fss scl_prg)
+target_compile_features(fss_verify_test PRIVATE cxx_std_20)
+
+add_test(NAME fss_verify_test COMMAND fss_verify_test)

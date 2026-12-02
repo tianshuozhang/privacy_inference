@@ -120,7 +120,8 @@ target_link_libraries(scl_ot PUBLIC OpenSSL::Crypto)
 # crypto/fss：DCF Gen/Eval（64-bit + 16-bit 全遍历测试口径；§6.1-6）。
 add_library(scl_fss STATIC
   crypto/fss/dcf.cpp
-  crypto/fss/dcf16.cpp)
+  crypto/fss/dcf16.cpp
+  crypto/fss/verify.cpp)
 target_link_libraries(scl_fss PUBLIC scl_prg scl_utils)
 target_include_directories(scl_fss PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_fss PUBLIC cxx_std_20)
