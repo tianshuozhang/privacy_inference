@@ -1,11 +1,12 @@
 # PROGRESS
 
-- 当前里程碑: M2（进行中；6.3-1/4/2-3/5/6/7-8 完成）
-- 已完成任务: 6.1-1 ~ 6.1-9 + M1 里程碑验收 + 6.3-1（Silent OT）+ 6.3-4（Conv im2col + AvgPool）+ 6.3-2/3（HE(BFV) MatMul 后端）+ 6.3-5（GC 比较后端）+ 6.3-6（edBits A↔B + 确定性截断）+ 6.3-7/8（CIFAR ResNet-18 mini + Pika 口径对比基准）
-- M2 进行中: 6.3-9（DCF 性能债修复——最后 1 项）
+- 当前里程碑: M2 ✅ **全部 8 项任务完成，里程碑验收通过（2026-12-02）** → M3 待启动
+- M2 验收记录: ctest 21/21 绿（NCS aarch64 干净树 7d0105e）；DCF 性能债修复 relu n=10^6 700s→1.88s（372×，exact-match 100%）；CIFAR ResNet-18(mini) 对拍 MATCH max err=0；HE(BFV) matmul 后端全量绿；Silent OT 离线通信 O(κ) 恒定；GC/edBits/确定性截断全绿
+- 已完成任务: 6.1-1 ~ 6.1-9 + M1 里程碑验收 + M2 全部（6.3-1/2-3/4/5/6/7-8/9）
 - M1 验收记录: ctest 15/15 绿（NCS，含 net_test 真实 TCP loopback 1001 帧/向）；MNIST fc 链 10/10 预测一致（100%）max|logit err|=0（合成数据，真数据为债务）；微基准出表（matmul 64³ 0.35ms / 128³ 3.7ms / 512×1024×512 2.63s；relu n=10³ 0.70s → n=10⁶ 700s——DCF 参考实现为 M2 优化点；全部 exact-match 100%，scl-bench/1.0 schema）；SEAL v4.7.3 aarch64 试编译+BFV 冒烟通过
 - 阻塞/债务: [重要：DCF Gen 隐私局限（Δ 公开可恢复 α_i，M2 标准构造 eprint 2018/707 重写）；"ot" matmul 为 Beaver triple dealer 版（M2 换 IKNP 交互式生成）；MNIST 真数据未接入（合成数据）；LeNet conv/pool 未接入（M1 为 fc 子链）；legacy Lenet.py fc=800-500-10 变体差异；MP-SPDZ 对拍降级为全遍历+PBT；NP H=AES-PRF；check-self-contained.sh；clang 工具链 NCS 未装；ct-grind/dudect 用例；AVX2 后端；IKNP 批量优化；截断受限域泄露面 M2 edBits 对比；乘法误差断言；Z32 打包；CostModel 校准；relu_fss 零拷贝；online() malloc hook；bench schema network 字段（WAN/netem）]
-- 上次全量验收: 2026-12-01 M2-6.3-5 干净树 309e369 NCS ctest 19/19 绿（GC 比较后端：半门 garble + Millionaires' + SecureReLU("gc")）
+- 上次全量验收: 2026-12-02 M2 里程碑验收通过（7d0105e 干净树 ctest 21/21 绿；DCF 优化 372×）
+- M2 对标差距（§3.1 如实）：Pika ResNet-50 LAN ~1s——本库 relu-fss 1.88s/n=10^6（Pika ReLU ~1.5ms，差 3 个数量级——Pika 用 HE+专用 DCF 优化+GPU 级工程）；DCF 树遍历算法级优化（SIMD 4 路批量 AES）列 M3+ 性能项
 - 文档版本: v1.3（§5.3 IBackendKernel 修订：online 返回 Result、新增 bind()、指针计数）
 
 ## 决策日志
