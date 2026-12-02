@@ -198,6 +198,7 @@ set_source_files_properties(ops/backends/he/matmul_he.cpp PROPERTIES
 # material_gen.h 头注：生成侧归后端层，share/ 只留纯数据契约）。
 add_library(scl_ops_backends STATIC
   ops/backends/ot/matmul_ot.cpp
+  ops/backends/ot/fusion_matmul.cpp
   ops/backends/ot/material_gen.cpp
   ops/backends/ot/gelu_ot.cpp
   ops/backends/ot/softmax_ot.cpp

@@ -179,13 +179,20 @@ void reset_registry_for_test();
 // 一次注册一行，唯一性足够；跨 TU 在匿名 namespace 内隔离）。
 //
 // SecurityLevel/auth_compat 由实现方在 Class::meta() 返回（注册时的
-// BackendMeta.security 默认 SemiHonest——默认即 M1 基线不会静默降级；M4 起
-// 注册处必须显式声明：见下方 TODO 扩展点（M4 增加带 meta 的注册宏变体））。
+// BackendMeta.security 默认 SemiHonest——默认即 M1 基线不会静默降级；
+// **M4-6.5-3 修正**：注册副本改为经临时实例捕获 Class::meta() 的完整值
+// （原宏只填 id，security/auth_compat 落默认值——注册表 SecurityLevel
+// 元数据失真，破坏 §5.3 机制一"调度器拒绝 semi-honest 后端混入恶意管线"
+// 的前置）。要求 Class 默认构造轻量（meta 纯数据返回）。
 #define SCL_REGISTER_BACKEND(op, proto, Class)                                           \
   namespace {                                                                            \
   struct SclAutoRegister_##__LINE__ {                                                   \
     SclAutoRegister_##__LINE__() {                                                       \
       ::sharea::BackendMeta scl_meta;                                                       \
+      {                                                                                  \
+        Class scl_probe;                                                                 \
+        scl_meta = scl_probe.meta();                                                      \
+      }                                                                                  \
       scl_meta.id = ::sharea::BackendId{op, proto};                                         \
       ::sharea::register_backend(std::move(scl_meta), []() -> ::sharea::IBackendKernel* {      \
         return new Class();                                                              \

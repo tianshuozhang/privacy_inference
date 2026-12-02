@@ -228,3 +228,14 @@ target_link_libraries(rss_test PRIVATE scl_share scl_prg)
 target_compile_features(rss_test PRIVATE cxx_std_20)
 
 add_test(NAME rss_test COMMAND rss_test)
+
+# fusion：M4-6.5-3 档一指定方恶意 matmul 后端测试——注册元数据
+# （kMaliciousAbort/kMac）、诚实路径（y=xw + MAC 传递 + check_mac）、
+# 恶意注入代数分析（单 kernel 检出依赖输入侧 MAC+全局一致性 6.5-7——
+# 头注如实声明口径）。
+add_executable(fusion_test fusion_test.cc)
+target_link_libraries(fusion_test PRIVATE scl_ops scl_share scl_prg)
+target_include_directories(fusion_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(fusion_test PRIVATE cxx_std_20)
+
+add_test(NAME fusion_test COMMAND fusion_test)
