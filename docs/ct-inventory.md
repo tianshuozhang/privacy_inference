@@ -30,6 +30,7 @@
 | 函数 | 所在文件 | 状态 | ct-grind 用例 |
 |---|---|---|---|
 | dcf_eval（64-bit DCF Eval） | src/crypto/fss/dcf.cpp | 已登记（M1-6.1-6：层方向选择（raw/V_dir/c_dir/W_dir）全部掩码算术，无 if(x_i)/array[x_i]/短路——§4.1 写法规则逐条落实；**审查注意**：64-bit W 掩码必须 `0 - (uint64_t)(xi&1u)` 形式（`-(xi&1u)` 的 32 位整型提升截断 bug 曾致高 32 位泄露——已修复并有 PBT 兜底）） | tests/ct/（M2 落地 valgrind ct-grind 用例；dudect 抽样同批） |
+| dcf_eval_words（64-bit DCF Eval 零拷贝字视图版，M2-6.3-9） | src/crypto/fss/dcf.cpp | 已登记（与 dcf_eval 同 CT 语义——逻辑完全一致，仅从 uint64_t* 读取 key words 而非 DcfKey 引用；方向选择全掩码算术，无 if(x_i)/array[x_i]/短路） | tests/ct/（M2） |
 | dcf16_eval（16-bit 全遍历测试口径） | src/crypto/fss/dcf16.cpp | 已登记（与 dcf_eval 同 CT 语义——16-bit 域版本） | tests/ct/（M2） |
 | dpf_eval | src/crypto/fss/（待实现） | 占位 | 占位 |
 | eval_full（全量展开） | src/crypto/fss/（待实现） | 占位 | 占位 |

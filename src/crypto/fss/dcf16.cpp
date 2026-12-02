@@ -9,6 +9,9 @@ namespace scl::crypto::fss {
 
 namespace {
 
+// 单块 AES 后端（§7.2 运行时分发——M2-6.3-9 性能优化：NEON/ref）。
+auto g_block_fn = scl::crypto::prg::select_block_backend();
+
 // 布局（与 dcf.cpp 同构；层数 16）。
 constexpr std::size_t kWordParty = 0;
 constexpr std::size_t kWordSeed = 1;
@@ -44,9 +47,9 @@ void expand_node(const Seed128& s, Seed128& l, Seed128& r) noexcept {
   namespace prg_ns = scl::crypto::prg;
   prg_ns::Aes128RoundKeys rk = prg_ns::Aes128RoundKeys::expand(s.b);
   std::uint8_t blk[prg_ns::kAesBlockSize] = {0};
-  prg_ns::aes128_encrypt_block_ref(rk, blk, l.b);
+  g_block_fn(rk, blk, l.b);
   blk[0] = 1;
-  prg_ns::aes128_encrypt_block_ref(rk, blk, r.b);
+  g_block_fn(rk, blk, r.b);
   secure_zero(blk, sizeof(blk));
 }
 

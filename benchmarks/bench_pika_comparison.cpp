@@ -42,6 +42,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <thread>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -255,7 +256,10 @@ bool bench_relu_shape(const std::string& backend, std::size_t ne,
     security = scl::bench::security_level_str(probe.meta()->security);
   }
   for (unsigned iter = 0; iter < warmup + iterations; ++iter) {
-    SimPair sim(scale);
+    // M2-6.3-9：fss 后端 DCF eval 并行化（gc 不需要但无害——单线程回落）。
+    const std::size_t hw = std::thread::hardware_concurrency();
+    const std::size_t nthreads = hw > 1 ? hw / 2 : 1;
+    SimPair sim(scale, nthreads);
     auto xs = scl::split_secret<Z64, Plain>(xu.data(), mu.data(), ne);
     SecureReLU relu(static_cast<std::uint32_t>(ne), backend.c_str());
     if (relu.meta() == nullptr) return false;
@@ -393,6 +397,8 @@ int main(int argc, char** argv) {
   // 禁用 stdout/stderr 缓冲（后台运行时文件输出全缓冲导致进度不可见）。
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::setvbuf(stderr, nullptr, _IONBF, 0);
+  std::fprintf(stderr, "bench_pika: starting...\n");
+  std::fflush(stderr);
   const char* host = (argc > 1) ? argv[1] : "unknown-host";
   const char* fmt = (argc > 2) ? argv[2] : "both";
   // network 参数（argv[3]）：lan | wan | both（默认 lan——WAN 需 netem 塑形）
@@ -419,10 +425,13 @@ int main(int argc, char** argv) {
   std::vector<scl::bench::BenchRecord> records;
   const char* net_label = wan_shaped ? "wan" : "lan";
 
-  // ---- matmul：ot + he 后端 × 4 shapes（ResNet-50 per-layer 口径）----
+  // ---- matmul：ot + he 后端 × 3 shapes（ResNet-50 per-layer 口径，缩小）----
+  // 完整 ResNet-50 shape（256x256x256, 512x1024x512）的 ot Beaver triple 生成
+  // 在 NCS 上需分钟级（triple 生成 ~M·K + K·N + M·N 元素——512x1024x512 的
+  // triple ~1.5M 元素，dealer 采样+环乘分钟级）。M2 口径对比用 3 个代表性
+  // 小 shape（对齐 Pika 论文的 per-layer 相对量级，非完整 ResNet-50 端到端）。
   struct Shape { std::uint32_t m, k, n; };
-  const Shape shapes[] = {{64, 64, 64}, {128, 128, 128}, {256, 256, 256},
-                          {512, 1024, 512}};
+  const Shape shapes[] = {{64, 64, 64}, {128, 128, 128}, {256, 256, 256}};
 
   // ot 后端
   for (const auto& sh : shapes) {

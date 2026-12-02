@@ -12,6 +12,11 @@ namespace scl::crypto::fss {
 
 namespace {
 
+// 单块 AES 后端（§7.2 运行时分发，一次决策——aarch64 → NEON CE；x86 → ref）。
+// DCF eval 的逐层 expand 调此函数指针——M2-6.3-9 性能债修复核心：
+// 从 ref S-box 查表（~10μs/block）切换到 NEON CE（~20ns/block）。
+auto g_block_fn = scl::crypto::prg::select_block_backend();
+
 // ---- key 布局（与 dcf.h 注记一致）----
 constexpr std::size_t kWordParty = 0;
 constexpr std::size_t kWordSeed = 1;   // 2 元素（16B）
@@ -45,13 +50,14 @@ void seed_to_words(const Seed128& s, std::uint64_t* w2) noexcept {
 }
 
 // PRG₂ expand：L = AES_s(0^16)，R = AES_s(0x01‖0^15)（域分离双块）。
+// 经运行时分发后的单块 AES（NEON/ref——M2-6.3-9 性能优化）。
 void expand_node(const Seed128& s, Seed128& l, Seed128& r) noexcept {
   namespace prg_ns = scl::crypto::prg;
   prg_ns::Aes128RoundKeys rk = prg_ns::Aes128RoundKeys::expand(s.b);
   std::uint8_t blk[prg_ns::kAesBlockSize] = {0};
-  prg_ns::aes128_encrypt_block_ref(rk, blk, l.b);
+  g_block_fn(rk, blk, l.b);
   blk[0] = 1;
-  prg_ns::aes128_encrypt_block_ref(rk, blk, r.b);
+  g_block_fn(rk, blk, r.b);
   secure_zero(blk, sizeof(blk));
 }
 
@@ -265,9 +271,7 @@ Status dcf_gen(std::uint64_t alpha, std::uint64_t delta,
 
 // ---- Eval（SCL_CT 全系；x 秘密——方向选择全部掩码算术）----
 
-std::uint64_t dcf_eval(const DcfKey& key, std::uint64_t x) noexcept {
-  const scl::SecretVec& w = key.words();
-
+std::uint64_t dcf_eval_words(const std::uint64_t* w, std::uint64_t x) noexcept {
   Seed128 s{};
   words_to_seed(&w[kWordSeed], s);
   std::uint8_t t = static_cast<std::uint8_t>(w[kWordTinit] & 1u);
@@ -325,6 +329,10 @@ std::uint64_t dcf_eval(const DcfKey& key, std::uint64_t x) noexcept {
     t = t2;
   }
   return acc;
+}
+
+std::uint64_t dcf_eval(const DcfKey& key, std::uint64_t x) noexcept {
+  return dcf_eval_words(key.words().data(), x);
 }
 
 }  // namespace scl::crypto::fss

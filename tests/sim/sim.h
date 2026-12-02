@@ -61,12 +61,14 @@ inline scl::crypto::prg::Prg make_dealer_prg() {
 }
 
 // 两方仿真环境（channel 对 + 双 Party + 双 pool + dealer）。
+// threads 参数（M2-6.3-9）：每方 ThreadPool worker 数——默认 1（兼容旧测试）；
+// bench_relu 传 hardware_concurrency() 以启用 DCF eval 批量并行。
 class SimPair {
  public:
-  explicit SimPair(unsigned scale)
+  explicit SimPair(unsigned scale, std::size_t threads = 1)
       : m_ch(scl::make_sim_channel_pair()),
-        m_tp0(std::make_unique<ThreadPool>(1)),
-        m_tp1(std::make_unique<ThreadPool>(1)),
+        m_tp0(std::make_unique<ThreadPool>(threads)),
+        m_tp1(std::make_unique<ThreadPool>(threads)),
         m_p0(std::make_unique<Party>(Role::kServer, *m_ch.first, *m_tp0, 0)),
         m_p1(std::make_unique<Party>(Role::kClient, *m_ch.second, *m_tp1, 1)),
         m_ctx0(PartyCtx(*m_p0, m_mat0, scale)),

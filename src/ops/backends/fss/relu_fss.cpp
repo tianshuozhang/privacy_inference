@@ -136,30 +136,45 @@ Result<std::vector<Share>> ReluFssBackend::online(PartyCtx& ctx, const InputArg*
   }
 
   // ---- 3) DReLU 指示 d 的份额（核心公式：d = [w<α1] − [w<α2] + r；头注证明）----
-  // DCF eval：本方 key（layout.base_key_我方；P0 用 key0 段（e1_0/e2_0），
+  // DCF eval（M2-6.3-9 性能优化：零拷贝字视图 + par_for 并行）：
+  // 本方 key（layout.base_key_我方；P0 用 key0 段（e1_0/e2_0），
   // P1 用 key1 段）。key 段内布局：每组 2 个 key 连排 [key1(α1=R+2^63);
   // key2(α2=R)]（生成侧 make_relu_material_pair 同布局）。
+  // 零拷贝：dcf_eval_words 直接读物料缓冲区内的 key 段（无需 DcfKey 构造
+  // ——M1 逐元素 SecretVec 深拷贝瓶颈消除）；par_for 并行各元素（同层内
+  // 元素独立——160 核线性扩展）。
   const bool is_p0 = (ctx.party_id() == 0);
   const std::size_t key_base = is_p0 ? layout.base_key0 : layout.base_key1;
   std::vector<std::uint64_t> d_share(ne);
-  for (std::size_t i = 0; i < ne; ++i) {
-    // 本方两个 key（α1/α2 各一）。
-    const std::uint64_t* k1_words = mat.data() + key_base + i * 2 * layout.key_words;
-    const std::uint64_t* k2_words = k1_words + layout.key_words;
-    // DcfKey 视图（构造：拷贝 words——eval 需 DcfKey 引用；MaterialHandle 生命
-    // 周期覆盖本函数，拷贝为 M1 简化（零拷贝视图 M2 优化））。
-    scl::crypto::fss::DcfKey key1(scl::SecretVec(k1_words, k1_words + layout.key_words));
-    scl::crypto::fss::DcfKey key2(scl::SecretVec(k2_words, k2_words + layout.key_words));
-    const std::uint64_t e1 = scl::crypto::fss::dcf_eval(key1, w[i]);
-    const std::uint64_t e2 = scl::crypto::fss::dcf_eval(key2, w[i]);
-    // <d>_0 = e1_0 − e2_0 + <r>_0；<d>_1 = −e1_1 + e2_1 + <r>_1
-    // （两份之和 = [w<α1] − [w<α2] + r = d；头注 4 象限证明）。
-    // SCL_WRAPAROUND: 环加减（份额构造），有意环绕。
-    if (is_p0) {
-      d_share[i] = e1 - e2 + mat[layout.base_wrap + i];
-    } else {
-      d_share[i] = (0 - e1) + e2 + mat[layout.base_wrap + i];
-    }
+  {
+    // par_for 上下文：批量 DCF eval 所需的指针/参数。
+    struct BatchCtx {
+      const std::uint64_t* mat_data;
+      std::size_t key_base;
+      std::size_t key_words;
+      const std::uint64_t* w;
+      std::uint64_t* d_share;
+      const std::uint64_t* wrap_data;
+      bool is_p0;
+    };
+    BatchCtx bctx{mat.data(), key_base, layout.key_words, w.data(),
+                  d_share.data(), mat.data() + layout.base_wrap, is_p0};
+    auto batch_fn = [](void* bctx_ptr, std::size_t begin, std::size_t end,
+                       scl::crypto::prg::Prg&) {
+      const auto* bc = static_cast<BatchCtx*>(bctx_ptr);
+      for (std::size_t i = begin; i < end; ++i) {
+        const std::uint64_t* k1_words = bc->mat_data + bc->key_base + i * 2 * bc->key_words;
+        const std::uint64_t* k2_words = k1_words + bc->key_words;
+        const std::uint64_t e1 = scl::crypto::fss::dcf_eval_words(k1_words, bc->w[i]);
+        const std::uint64_t e2 = scl::crypto::fss::dcf_eval_words(k2_words, bc->w[i]);
+        if (bc->is_p0) {
+          bc->d_share[i] = e1 - e2 + bc->wrap_data[i];
+        } else {
+          bc->d_share[i] = (0 - e1) + e2 + bc->wrap_data[i];
+        }
+      }
+    };
+    ctx.party().pool().par_for(ne, batch_fn, &bctx);
   }
 
   // ---- 4) y = x·d（逐元素 Beaver：e = x−A、f = d−B 公开交换）----

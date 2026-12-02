@@ -93,6 +93,15 @@ SCL_CT_ANNOTATE
 void aes128_ctr_xor_ref(const Aes128RoundKeys& rk, const std::uint8_t counter[kAesBlockSize],
                         std::uint64_t n_blocks, std::uint8_t* io) noexcept;
 
+// ---- 单块 AES 加密运行时分发（§7.2：构造时一次决策）----
+// DCF 等逐块 AES 消费方经此分发选 NEON（aarch64）或 ref（x86）后端，
+// 而非硬编码 _ref 调用——DCF eval 性能债修复（M2-6.3-9）核心入口。
+using AesBlockFn = void (*)(const Aes128RoundKeys& rk, const std::uint8_t in[kAesBlockSize],
+                            std::uint8_t out[kAesBlockSize]) noexcept;
+
+// 运行时选定的单块后端（aarch64 → NEON CE；否则 → ref）。
+AesBlockFn select_block_backend() noexcept;
+
 }  // namespace scl::crypto::prg
 
 #endif  // SCL_CRYPTO_PRG_AES_REF_H_

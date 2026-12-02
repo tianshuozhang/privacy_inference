@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -84,7 +85,11 @@ bool bench_one_size(std::size_t ne, unsigned warmup, unsigned iterations,
   for (unsigned iter = 0; iter < warmup + iterations; ++iter) {
     std::fprintf(stderr, "bench_relu: n=%zu iter %u/%u (dealer gen + online)\n", ne,
                  iter + 1, warmup + iterations);
-    SimPair sim(scale);
+    // M2-6.3-9：DCF eval 并行化——每方 ThreadPool 用半数 CPU 核（两方共池
+    // 时总线程 = 核数，避免过度订阅；NCS 160 核 → 每方 80 worker）。
+    const std::size_t hw = std::thread::hardware_concurrency();
+    const std::size_t nthreads = hw > 1 ? hw / 2 : 1;
+    SimPair sim(scale, nthreads);
     auto xs = scl::split_secret<Z64, Plain>(xu.data(), mu.data(), ne);
 
     SecureReLU relu(static_cast<std::uint32_t>(ne), "fss");

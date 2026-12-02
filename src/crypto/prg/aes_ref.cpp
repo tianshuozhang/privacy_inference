@@ -246,4 +246,9 @@ void aes128_ctr_xor_ref(const Aes128RoundKeys& rk, const std::uint8_t counter[kA
   secure_zero(block_in, sizeof(block_in));
 }
 
+#if !defined(__aarch64__)
+// 非 aarch64：单块后端 = 参考实现（AVX2 后端 M2 后续落地）。
+AesBlockFn select_block_backend() noexcept { return aes128_encrypt_block_ref; }
+#endif
+
 }  // namespace scl::crypto::prg

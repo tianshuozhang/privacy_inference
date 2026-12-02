@@ -132,6 +132,16 @@ inline constexpr std::size_t dcf_key_words() noexcept {
 SCL_CT_ANNOTATE
 std::uint64_t dcf_eval(const DcfKey& key, std::uint64_t x) noexcept;
 
+/// SCL_CT: DCF Eval（零拷贝字视图版；M2-6.3-9 性能优化）。
+/// key_words 指向 dcf_key_words() 个 uint64_t（布局同 DcfKey::words()）；
+/// 调用方（如 relu_fss 的批量 eval）直接传物料缓冲区内的 key 段指针，
+/// 避免 DcfKey 构造时的 SecretVec 深拷贝（M1 逐元素构造瓶颈）。
+/// CT 语义与 dcf_eval 完全一致（方向选择全掩码算术）。
+// [[clang::annotate("scl-constant-time")]]
+SCL_CT_ANNOTATE
+std::uint64_t dcf_eval_words(const std::uint64_t* key_words,
+                             std::uint64_t x) noexcept;
+
 }  // namespace scl::crypto::fss
 
 #endif  // SCL_CRYPTO_FSS_DCF_H_
