@@ -1,6 +1,14 @@
 # PROGRESS
 
-- 当前里程碑: M3（进行中；6.4-1/2/7/3 完成 + namespace 迁移完成；**6.4-4 pybind11 / 6.4-5 BERT / 6.4-6 bench 待做**——M3 负责 agent 被用户终止，待指示续启）
+- 当前里程碑: **M4 基本完成（主 agent 亲自执行 5+1/9 落地）** + M3 收尾进行中（M3 负责 agent 推进 6.4-4/5/6）
+- **M4 已落地**（各任务独立提交，NCS ctest 逐项递增 24→29 全绿）：
+  6.5-1 MAC 认证层（2fd7361：SPDZ global MAC/check_mac 恶意双向检出实测）；
+  6.5-2 RSS 3PC（121c0cc：三方 Beaver 代数；三方拓扑 debt）；
+  6.5-3 fusion 档一（c4bb739：MAC 传递 Beaver + **注册表宏元数据失真修复**）；
+  6.5-5 FSS cut-and-choose（ddf0fa4：abort-with-prob≥1−2^-k 语义三处一致）；
+  6.5-6/7 TEE+scheduler（6546197：模拟 TEE 物料源/SecurityLevel 过滤/链尾一致性）；
+  6.5-8 adversary 集（801ac3a：四层注入检出实证）
+- **M4 debt**：6.5-4 档二 ZK 完整实现（研究级）/6.5-9 恶意档基准表（fusion vs ot 待 bench 扩展）/3PC 三方拓扑（runtime 双通道）/TamperChannel（M5）
 - M3 第二轮（04afbf5）: ln_fused 算子融合（BLB 路线）+ LayerNorm/Embedding 对拍测试补齐 + **LayerNorm √2 增益 bug 修复**（根因：h=(3−u)/2 份额代数写成 −2·u_i 加倍预乘 → 不动点 √(2/v) 整体 √2 放大——实测 y/ref=1.4142 吻合锁定）+ 物料账单修正（trunc(s,1)×11/trunc(2s,1)×11）；干净树 ctest 23/23
 - **2026-12-02 namespace 迁移落地（98a1b30）**：全库 scl→sharea（125 文件），头守卫 SHAREA_*_H_，宏/CMake 目标保留 SCL_/scl_*；NCS ctest 23/23 绿；repo 已改名 libsharea（README v2 参考 CrypTen/MP-SPDZ 模式）
 - M3 第一轮: Transformer 四算子（GELU 偶函数饱和涌现+Chebyshev / Softmax Newton / LayerNorm Goldschmidt 10 轮 / Embedding 双 Beaver 行选择 m 不上信道）+ poly2 后端（7 段单项式基证明）+ VerifySession 直通；NCS 干净树 2ae4ff1 ctest 23/23 绿；数值验证 GELU 1.38e-4 / Softmax 6.1e-4
