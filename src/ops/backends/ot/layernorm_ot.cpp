@@ -12,6 +12,9 @@
 #include "runtime/channel.h"
 #include "share/triple.h"
 #include "share/truncation.h"
+#define SCL_TRYN2(decl, expr) auto scl_try_result_2_ = (expr); if (scl_try_result_2_.is_err()) { return ::scl::scl_try_detail::forward_err(scl_try_result_2_.error()); } decl = std::move(scl_try_result_2_).value()
+#define SCL_TRYN3(decl, expr) auto scl_try_result_3_ = (expr); if (scl_try_result_3_.is_err()) { return ::scl::scl_try_detail::forward_err(scl_try_result_3_.error()); } decl = std::move(scl_try_result_3_).value()
+
 
 namespace scl::ops::backends {
 
@@ -238,7 +241,7 @@ Result<std::vector<Share>> LayerNormOtBackend::online(PartyCtx& ctx, const Input
     return Result<std::vector<Share>>::err(
         {SclErrorCode::kUnsupported, "layernorm-ot online: x must be kShare"});
   }
-  SCL_TRY(auto x_share, args[0].share.as_z64_plain());
+  SCL_TRYN2(auto x_share, args[0].share.as_z64_plain());
 
   // γ/β：kShare（双方份额）或 kLocalPlain（server 明文——份额化视角
   // <γ>_server = γ、<γ>_client = 0；client 侧 kLocalPlain 显式拒绝）。
@@ -345,7 +348,7 @@ Result<std::vector<Share>> LayerNormOtBackend::online(PartyCtx& ctx, const Input
     SecretVec z_vec = scalar_vec(z);
 
     // 1) z²（循环体内首个解包用 SCL_TRY——每轮循环体是独立作用域）。
-    SCL_TRY(auto zsq_raw, beaver_mul_slot(z_vec.data(), z_vec.data(), gold, gold_slot, ctx));
+    SCL_TRYN3(auto zsq_raw, beaver_mul_slot(z_vec.data(), z_vec.data(), gold, gold_slot, ctx));
     ++gold_slot;
     SecretVec zsq_vec = scalar_vec(zsq_raw);
 

@@ -227,10 +227,11 @@ void test_poly2_against_plaintext() {
 // （y 作为方阵——t = x·Y 行向量积；z = t·w 列向量积：k=ne 中间向量。
 // 简化为单元素（1,1,1）×2 轮——朴素链对拍的目的（两路线一致性）已达成）。
 void test_poly2_vs_naive_chain() {
-  const std::size_t ne = 1;
   const std::int64_t xv = 123456789, yv = -987654321, wv = 555555555;
-  // |积| < 2^62 headroom 域内（int64 oracle 精确）。
-  const std::int64_t expect = xv * yv * wv;
+  // |积| < 2^62 headroom 域内（int64 oracle 精确）；__int128 防中间溢出。
+  const std::int64_t expect = static_cast<std::int64_t>(
+      static_cast<__int128_t>(xv) * static_cast<__int128_t>(yv) *
+      static_cast<__int128_t>(wv));
 
   // poly2 路线。
   std::vector<std::uint64_t> zr;
