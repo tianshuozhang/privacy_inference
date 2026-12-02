@@ -87,9 +87,9 @@ build steps are recorded in [docs/seal-trybuild-m1.md](docs/seal-trybuild-m1.md)
 | --- | --- | --- |
 | **M1** | 2PC base: AES-CTR PRG (NEON), Base OT + IKNP/KOS, Silent OT, DCF, additive shares, truncation, MatMul-ot + ReLU-fss, MNIST e2e, micro-bench framework | ✅ shipped |
 | **M2** | Conv (im2col), HE (BFV/SEAL) MatMul, GC comparison, edBits A↔B + deterministic truncation, CIFAR ResNet-18 (mini), Pika-caliber benchmarks, DCF 372× speedup | ✅ shipped |
-| **M3** | Transformer ops (GELU / Softmax / LayerNorm / Embedding / Attention), operator fusion, pybind11, BERT-base | 🚧 in progress |
-| **M4** | 3PC backend, malicious security (designated-party then both-party), TEE preprocessing | 📋 planned |
-| **M5** | Docs, tutorials, Apache-2.0 release | 📋 planned |
+| **M3** | Transformer ops (GELU / Softmax / LayerNorm / Embedding), operator fusion (ln_fused), pybind11, BERT-mini e2e, transformer benches | ✅ shipped |
+| **M4** | SPDZ MAC layer, 3PC RSS, designated-party malicious (Fusion), FSS cut-and-choose, simulated-TEE material source, security-level filter, adversary suite | ✅ core shipped (both-party ZK research-grade: debt) |
+| **M5** | Docs, tutorials, CI, wheel, Apache-2.0, 0.1.0 release | ✅ this release |
 
 ## Benchmarks (NCS aarch64, gcc 10.3, Release)
 
@@ -163,16 +163,25 @@ inventory of constant-time obligations ([docs/ct-inventory.md](docs/ct-inventory
 
 ## Known limitations (honesty section)
 
-- Semi-honest only until M4; `AuthLevel` scaffolding is already in the type
-  system so no breaking refactor is expected.
+- **Security**: semi-honest is the default; M4's designated-party malicious
+  (Fusion backend, MAC-verified) shipped, but both-party malicious (ZK /
+  SMASH-style) is research-grade **debt**; the 3PC RSS layer ships algebra +
+  materials, full 3-party topology needs a runtime dual-channel extension.
 - The current DCF Gen has a **known privacy limitation** (with public Δ a
   key holder can recover α layer-wise) — documented in `src/crypto/fss/dcf.h`,
   rewrite against the standard construction scheduled; until then DCF is
-  for functional verification only.
+  for functional verification only. FSS malicious-detection ships as
+  cut-and-choose (abort-with-probability ≥ 1−2^-k).
+- **Numerics**: Softmax Newton z0 is calibrated for n=8 (large-n needs
+  re-calibration — see `bench_transformer` for the honest out-of-domain
+  record); LayerNorm Goldschmidt precision band [0.02, 2.9] with public
+  pre-scaling for wider var — real pretrained weights need re-scaling.
 - MaxPool is not yet a first-class kernel (needs comparison-protocol
   composition — the pieces landed in M2); AvgPool is the interim.
 - GPU acceleration is out of scope on the current hardware; the compute
   story is aarch64 NEON + 160-core parallelism.
+- BERT example is **BERT-mini with synthetic weights** (no HuggingFace on
+  the dev environment) and no attention segment yet.
 
 ## Contributing
 
@@ -197,9 +206,15 @@ technical report is planned with M5):
 
 ## License
 
-Apache-2.0 (to be finalized at M5 release). Third-party dependencies:
-[Microsoft SEAL](https://github.com/microsoft/SEAL) (MIT),
-OpenSSL (Apache-2.0).
+Apache-2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE) (third-party
+dependency list: SEAL MIT, OpenSSL Apache-2.0, zlib/zstd via SEAL, pybind11
+BSD build-time).
+
+## Python package & release
+
+`pip` wheel (aarch64, C++20 core + pybind11 bindings) built via
+`tools/build-wheel-ncs.sh` (see [tutorial](docs/tutorial.md) for the
+researcher / contributor guides).
 
 ---
 

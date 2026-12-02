@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61", "wheel", "pybind11>=3.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "libsharea"
+version = "0.1.0"
+description = "libsharea: a kernel-level, protocol-pluggable secure inference library (2PC client-server, C++20 core with Python bindings)"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "libsharea contributors" }]
+requires-python = ">=3.8"
+
+[project.urls]
+Homepage = "https://github.com/tianshuozhang/libsharea"
+
+[tool.setuptools]
+# Python 包只含绑定模块（.so 由 CMake 构建产出后按 manylinux 归档；
+# sdist 附带 C++ 源码树以便各平台自构建 wheel——M5 实测路径见
+# docs/release-notes.md）。
+py-modules = []
