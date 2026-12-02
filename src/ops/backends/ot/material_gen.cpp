@@ -4,6 +4,7 @@
 
 #include <utility>
 
+#include "ops/backends/ot/embedding_ot.h"  // embedding_rmask_*（Embedding r-mask 物料契约）
 #include "share/triple.h"  // triple_shape/triple_matmul_shape（物料契约）
 
 namespace scl::ops::backends {
@@ -55,6 +56,36 @@ std::pair<MaterialHandle, MaterialHandle> make_triple_pair(
 
   return {make_handle(scl::share::triple_shape(n), std::move(out0)),
           make_handle(scl::share::triple_shape(n), std::move(out1))};
+}
+
+// 生成一对 Embedding r-mask 物料份额（M3-6.4-1；契约见 embedding_ot.h/cpp
+// 文件头"协议定稿"节——shape=(rows,)，data = <λ>_本方（rows））。
+// λ = one-hot(r)，r ∈ [0, rows) 一致随机（**近似均匀采样**：r = prg 采样值
+// mod rows——rows < 2^32 时偏差 ≤ 2^-32 量级可忽略；严格均匀需拒绝采样，
+// M4+ 收紧声明（头注测试域））。
+// dealer 式两半：调用方（sim/部署）分别入两方池；**每份一次性**（λ 重用
+// 跨调用联立可解行选择差分——embedding_ot.h 安全前提）。
+std::pair<MaterialHandle, MaterialHandle> make_embedding_material_pair(
+    scl::crypto::prg::Prg& prg, std::uint32_t rows) {
+  // λ 明文（dealer 秘密：one-hot(r)）。
+  SecretVec lambda(rows);
+  std::uint64_t raw = 0;
+  prg.fill(&raw, 1);
+  const std::size_t r = static_cast<std::size_t>(raw % static_cast<std::uint64_t>(rows));
+  lambda[r] = 1;
+
+  // 份额化（同 share_split_append 的单段版）。
+  SecretVec mask(rows);
+  prg.fill(mask.data(), rows);
+  SecretVec out0(rows), out1(rows);
+  for (std::size_t j = 0; j < rows; ++j) {
+    // SCL_WRAPAROUND: 环减法（份额化），有意环绕（development-plan §2.1）。
+    out0[j] = mask[j];
+    out1[j] = lambda[j] - mask[j];
+  }
+
+  return {make_handle(embedding_rmask_shape(rows), std::move(out0)),
+          make_handle(embedding_rmask_shape(rows), std::move(out1))};
 }
 
 std::pair<MaterialHandle, MaterialHandle> make_triple_matmul(

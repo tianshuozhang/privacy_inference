@@ -30,6 +30,12 @@ std::pair<MaterialHandle, MaterialHandle> make_triple_pair(
 std::pair<MaterialHandle, MaterialHandle> make_triple_matmul(
     scl::crypto::prg::Prg& prg, std::uint32_t m, std::uint32_t k, std::uint32_t n);
 
+// 生成一对 Embedding r-mask 物料份额（M3-6.4-1；契约见 embedding_ot.h——
+// shape=(rows,)，data = <λ>_本方（λ = one-hot(r)，r ∈ [0, rows) 近似均匀
+// 采样（测试域声明）；**每份一次性**——重用即泄漏）。dealer 式两半。
+std::pair<MaterialHandle, MaterialHandle> make_embedding_material_pair(
+    scl::crypto::prg::Prg& prg, std::uint32_t rows);
+
 }  // namespace scl::ops::backends
 
 #endif  // SCL_OPS_BACKENDS_OT_MATERIAL_GEN_H_

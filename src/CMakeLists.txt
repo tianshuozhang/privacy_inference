@@ -190,11 +190,17 @@ set_source_files_properties(ops/backends/he/matmul_he.cpp PROPERTIES
 add_library(scl_ops_backends STATIC
   ops/backends/ot/matmul_ot.cpp
   ops/backends/ot/material_gen.cpp
+  ops/backends/ot/gelu_ot.cpp
+  ops/backends/ot/softmax_ot.cpp
+  ops/backends/ot/layernorm_ot.cpp
+  ops/backends/ot/embedding_ot.cpp
   ops/backends/fss/relu_fss.cpp
   ops/backends/fss/material_gen.cpp
   ops/backends/gc/relu_gc.cpp
   ops/backends/gc/material_gen.cpp
-  ops/backends/he/matmul_he.cpp)
+  ops/backends/he/matmul_he.cpp
+  ops/backends/poly/poly2.cpp
+  ops/backends/poly/material_gen.cpp)
 target_link_libraries(scl_ops_backends PUBLIC scl_share scl_fss scl_garble scl_he scl_runtime scl_registry scl_utils)
 target_include_directories(scl_ops_backends PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_ops_backends PUBLIC cxx_std_20)
@@ -203,7 +209,12 @@ add_library(scl_ops STATIC
   ops/conv/conv.cpp
   ops/matmul/matmul.cpp
   ops/pool/pool.cpp
-  ops/relu/relu.cpp)
+  ops/relu/relu.cpp
+  ops/poly/poly.cpp
+  ops/transformer/gelu.cpp
+  ops/transformer/softmax.cpp
+  ops/transformer/layernorm.cpp
+  ops/transformer/embedding.cpp)
 target_link_libraries(scl_ops PUBLIC scl_ops_backends scl_share scl_runtime scl_registry scl_utils)
 target_include_directories(scl_ops PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_ops PUBLIC cxx_std_20)

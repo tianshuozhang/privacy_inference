@@ -160,3 +160,29 @@ target_include_directories(cifar_resnet_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
 target_compile_features(cifar_resnet_test PRIVATE cxx_std_20)
 
 add_test(NAME cifar_resnet_test COMMAND cifar_resnet_test)
+
+# poly：M3-6.4-2 乘法三元组链后端测试（development-plan.md §6.4-2、§2.2
+# 非线性层 poly 路线——SecFormer 乘法三元组链）——注册表元数据
+# （("mul2","poly") SemiHonest/kPlain）、明文对拍（30-bit 幅值 PBT 100 轮，
+# 积 90-bit < headroom 2^62 域内 mod 2^64 严格）、朴素两轮 matmul-ot 链
+# 对拍（两路线 reveal 一致）、物料短缺（kMaterialShortage）、输入形态拒绝
+# （外壳校验路径）。
+add_executable(poly_test poly_test.cc)
+target_link_libraries(poly_test PRIVATE scl_ops scl_share scl_prg)
+target_include_directories(poly_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(poly_test PRIVATE cxx_std_20)
+
+add_test(NAME poly_test COMMAND poly_test)
+
+# transformer：M3-6.4-1 Transformer 算子 kernel 测试（development-plan.md §6.4-1、
+# §2.2 Transformer 算子）——GELU/Softmax ot 后端（Beaver 多项式求值/exp 幂级数 +
+# Newton 除法）：注册表元数据（("gelu","ot")/("softmax","ot") SemiHonest/kPlain）、
+# 明文对拍（GELU |x|<6 域含段边界 ±2 邻域 case + PBT 100；Softmax 受限域
+# (−1,0.8) n=8（后端头注声明的 Newton 收敛域）角落 case + PBT 100；预算 2^-6）、
+# 物料短缺（kMaterialShortage）。纯模拟无 SEAL 依赖（Linux he 门控外——全平台）。
+add_executable(transformer_test transformer_test.cc)
+target_link_libraries(transformer_test PRIVATE scl_ops scl_share scl_prg)
+target_include_directories(transformer_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(transformer_test PRIVATE cxx_std_20)
+
+add_test(NAME transformer_test COMMAND transformer_test)
