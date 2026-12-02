@@ -22,8 +22,8 @@
 // 依赖方向（§5.1）：runtime 依赖 crypto/prg（仅基础件）+ registry——
 // 本头 include registry/material.h（纯数据类型）与 crypto/prg/prg.h
 // （generator 签名的 Prg 参数）。禁止 include share/ops/api。
-#ifndef SCL_RUNTIME_MATERIAL_H_
-#define SCL_RUNTIME_MATERIAL_H_
+#ifndef SHAREA_RUNTIME_MATERIAL_H_
+#define SHAREA_RUNTIME_MATERIAL_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -37,12 +37,12 @@
 #include "registry/material.h"
 #include "utils/result.h"
 
-namespace scl {
+namespace sharea {
 
 // 物料生成函数：由协议层（share/ops）注册；runtime 只透传不解释。
-// prg 为调用方提供的独立 Prg（随机性唯一来源 scl::crypto::prg，§4.3）。
+// prg 为调用方提供的独立 Prg（随机性唯一来源 sharea::crypto::prg，§4.3）。
 using MaterialGenerator =
-    std::function<MaterialHandle(scl::crypto::prg::Prg&, const Shape&)>;
+    std::function<MaterialHandle(sharea::crypto::prg::Prg&, const Shape&)>;
 
 // ---- MaterialPool：类型擦除物料池（主文档 §5.5 冻结接口）----
 //
@@ -112,10 +112,10 @@ class LocalMaterialSource final : public IMaterialSource {
   mutable std::mutex m_mtx;
   std::map<MaterialTypeId, MaterialGenerator> m_generators;
   // acquire 流派生父 Prg（OS 种子；acquire 内 derive_child 分片）。
-  scl::crypto::prg::Prg m_parent;
+  sharea::crypto::prg::Prg m_parent;
   std::uint64_t m_next_index = 0;  // acquire 派生索引（公开计数值）
 };
 
-}  // namespace scl
+}  // namespace sharea
 
-#endif  // SCL_RUNTIME_MATERIAL_H_
+#endif  // SHAREA_RUNTIME_MATERIAL_H_

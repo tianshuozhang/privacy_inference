@@ -24,8 +24,8 @@
 //   args[2] = β：同 γ。
 // 输出：y 的本方份额（n 元素，定点 s）。**注意**：σ 的 Goldschmidt 迭代为
 // 近似算法——输出带容差对拍（非 exact-match；容差量级见后端头注）。
-#ifndef SCL_OPS_TRANSFORMER_LAYERNORM_H_
-#define SCL_OPS_TRANSFORMER_LAYERNORM_H_
+#ifndef SHAREA_OPS_TRANSFORMER_LAYERNORM_H_
+#define SHAREA_OPS_TRANSFORMER_LAYERNORM_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -37,7 +37,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops {
+namespace sharea::ops {
 
 // LayerNormParams：bind 的类型擦除参数（壳定义、后端拷贝——ReluParams/
 // MatMulShape 同模式；放壳公开头供后端 TU down cast）。
@@ -75,6 +75,6 @@ class SecureLayerNorm {
   std::unique_ptr<IBackendKernel> m_kernel;
 };
 
-}  // namespace scl::ops
+}  // namespace sharea::ops
 
-#endif  // SCL_OPS_TRANSFORMER_LAYERNORM_H_
+#endif  // SHAREA_OPS_TRANSFORMER_LAYERNORM_H_

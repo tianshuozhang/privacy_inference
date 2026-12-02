@@ -33,8 +33,8 @@
 //
 // gc_words = 2（每元素 R 份额 + r 份额，每方各一——与 fss 的 2 key_words
 // 同形状，但语义是 R/r 份额而非 DCF key）。
-#ifndef SCL_OPS_BACKENDS_GC_MATERIAL_GEN_H_
-#define SCL_OPS_BACKENDS_GC_MATERIAL_GEN_H_
+#ifndef SHAREA_OPS_BACKENDS_GC_MATERIAL_GEN_H_
+#define SHAREA_OPS_BACKENDS_GC_MATERIAL_GEN_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -43,15 +43,15 @@
 #include "crypto/prg/prg.h"
 #include "registry/material.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 // GC 物料段字数（每元素：R 份额 + r 份额 = 2 words；每方一段）。
 inline constexpr std::size_t kGcMaterialWordsPerElem = 2;
 
 // 生成一对 ReLU-GC 关联物料份额（dealer 式两半；布局见上）。
 std::pair<MaterialHandle, MaterialHandle> make_relu_gc_material_pair(
-    scl::crypto::prg::Prg& prg, std::size_t n);
+    sharea::crypto::prg::Prg& prg, std::size_t n);
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
-#endif  // SCL_OPS_BACKENDS_GC_MATERIAL_GEN_H_
+#endif  // SHAREA_OPS_BACKENDS_GC_MATERIAL_GEN_H_

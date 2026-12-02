@@ -81,8 +81,8 @@
 //
 // CT 声明（§4.1）：无 CT 标注函数（SEAL 密文运算不含秘密相关分支；本层
 // 分支仅作用于公开 shape/参数；ct-inventory 不新增条目）。
-#ifndef SCL_CRYPTO_HE_HE_BFV_H_
-#define SCL_CRYPTO_HE_HE_BFV_H_
+#ifndef SHAREA_CRYPTO_HE_HE_BFV_H_
+#define SHAREA_CRYPTO_HE_HE_BFV_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -95,7 +95,7 @@
 
 #include <seal/seal.h>
 
-namespace scl::crypto::he {
+namespace sharea::crypto::he {
 
 // ---- 域参数 ----
 struct HeParams {
@@ -209,6 +209,6 @@ class HeContext {
   std::unique_ptr<seal::Evaluator> m_eval;
 };
 
-}  // namespace scl::crypto::he
+}  // namespace sharea::crypto::he
 
-#endif  // SCL_CRYPTO_HE_HE_BFV_H_
+#endif  // SHAREA_CRYPTO_HE_HE_BFV_H_

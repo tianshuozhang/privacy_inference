@@ -14,8 +14,8 @@
 //
 // 依赖方向（development-plan.md §5.1）：仅 utils 头（SecureBuffer 秘密存储），
 // 不依赖 registry 之外任何上层模块。
-#ifndef SCL_CRYPTO_PRG_AES_REF_H_
-#define SCL_CRYPTO_PRG_AES_REF_H_
+#ifndef SHAREA_CRYPTO_PRG_AES_REF_H_
+#define SHAREA_CRYPTO_PRG_AES_REF_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -33,7 +33,7 @@
 #define SCL_CT_ANNOTATE
 #endif
 
-namespace scl::crypto::prg {
+namespace sharea::crypto::prg {
 
 // AES-128 轮数（FIPS-197 §5）。
 inline constexpr std::size_t kAes128Rounds = 10;
@@ -102,6 +102,6 @@ using AesBlockFn = void (*)(const Aes128RoundKeys& rk, const std::uint8_t in[kAe
 // 运行时选定的单块后端（aarch64 → NEON CE；否则 → ref）。
 AesBlockFn select_block_backend() noexcept;
 
-}  // namespace scl::crypto::prg
+}  // namespace sharea::crypto::prg
 
-#endif  // SCL_CRYPTO_PRG_AES_REF_H_
+#endif  // SHAREA_CRYPTO_PRG_AES_REF_H_

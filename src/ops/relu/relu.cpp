@@ -3,7 +3,7 @@
 
 #include <utility>
 
-namespace scl::ops {
+namespace sharea::ops {
 
 namespace {
 
@@ -16,11 +16,11 @@ struct ReluParams {
 }  // namespace
 
 SecureReLU::SecureReLU(std::uint32_t n, const char* backend_name) noexcept : m_n(n) {
-  const BackendMeta* meta = scl::lookup("relu", backend_name);
+  const BackendMeta* meta = sharea::lookup("relu", backend_name);
   if (meta == nullptr) {
     return;
   }
-  auto mk = scl::make_kernel(*meta);
+  auto mk = sharea::make_kernel(*meta);
   if (mk.is_err()) {
     return;
   }
@@ -58,4 +58,4 @@ Result<std::vector<Share>> SecureReLU::online(PartyCtx& ctx, std::vector<InputAr
   return m_kernel->online(ctx, args.data(), args.size());
 }
 
-}  // namespace scl::ops
+}  // namespace sharea::ops

@@ -32,7 +32,7 @@
 #include "runtime/channel.h"
 #include "share/triple.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 namespace {
 
@@ -77,12 +77,12 @@ struct ReluGcLayout {
 };
 
 // garble Prg 种子（从 R + i 派生——每元素不同随机流；测试用途）。
-scl::crypto::prg::Prg make_garble_prg(std::uint64_t R_val, std::size_t i) {
+sharea::crypto::prg::Prg make_garble_prg(std::uint64_t R_val, std::size_t i) {
   std::uint8_t seed[16];
   std::memcpy(seed, &R_val, sizeof(R_val));
   const std::uint64_t salt = static_cast<std::uint64_t>(i) * 0x9E3779B97F4A7C15ULL;
   std::memcpy(seed + 8, &salt, sizeof(salt));
-  return scl::crypto::prg::Prg(seed);
+  return sharea::crypto::prg::Prg(seed);
 }
 
 }  // namespace
@@ -108,7 +108,7 @@ Status ReluGcBackend::offline(PartyCtx& ctx, MaterialPool& pool) {
   Shape sh;
   sh.dims[0] = static_cast<std::uint32_t>(layout.total);
   sh.ndim = 1;
-  (void)pool.stock(scl::share::triple_material_type(), sh);
+  (void)pool.stock(sharea::share::triple_material_type(), sh);
   return Status::ok();
 }
 
@@ -129,7 +129,7 @@ Result<std::vector<Share>> ReluGcBackend::online(PartyCtx& ctx, const InputArg* 
   Shape mat_shape;
   mat_shape.dims[0] = static_cast<std::uint32_t>(layout.total);
   mat_shape.ndim = 1;
-  auto material = ctx.pool().acquire(scl::share::triple_material_type(), mat_shape);
+  auto material = ctx.pool().acquire(sharea::share::triple_material_type(), mat_shape);
   if (material.is_err()) {
     return Result<std::vector<Share>>::err(material.error());
   }
@@ -219,13 +219,13 @@ Result<std::vector<Share>> ReluGcBackend::online(PartyCtx& ctx, const InputArg* 
 
     auto garble_prg = make_garble_prg(R_for_prg, i);
     std::uint8_t lt1;
-    Status s1 = scl::crypto::garble::compare_joint(
+    Status s1 = sharea::crypto::garble::compare_joint(
         w[i], alpha1, 64, garble_prg, &lt1);
     if (s1.is_err()) {
       return Result<std::vector<Share>>::err(s1.error());
     }
     std::uint8_t lt2;
-    Status s2 = scl::crypto::garble::compare_joint(
+    Status s2 = sharea::crypto::garble::compare_joint(
         w[i], alpha2, 64, garble_prg, &lt2);
     if (s2.is_err()) {
       return Result<std::vector<Share>>::err(s2.error());
@@ -339,7 +339,7 @@ BackendMeta ReluGcBackend::meta() const {
   return m;
 }
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
 // ---- 静态注册 ----
-SCL_REGISTER_BACKEND("relu", "gc", ::scl::ops::backends::ReluGcBackend)
+SCL_REGISTER_BACKEND("relu", "gc", ::sharea::ops::backends::ReluGcBackend)

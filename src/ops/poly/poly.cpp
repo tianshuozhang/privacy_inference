@@ -5,7 +5,7 @@
 
 #include "registry/backend.h"
 
-namespace scl::ops {
+namespace sharea::ops {
 
 namespace {
 
@@ -19,11 +19,11 @@ struct PolyMul2Params {
 
 SecurePolyMul2::SecurePolyMul2(std::uint32_t n, const char* backend_name) noexcept
     : m_n(n) {
-  const BackendMeta* meta = scl::lookup("mul2", backend_name);
+  const BackendMeta* meta = sharea::lookup("mul2", backend_name);
   if (meta == nullptr) {
     return;  // 未绑定态（offline 首报）
   }
-  auto mk = scl::make_kernel(*meta);
+  auto mk = sharea::make_kernel(*meta);
   if (mk.is_err()) {
     return;
   }
@@ -65,4 +65,4 @@ Result<std::vector<Share>> SecurePolyMul2::online(PartyCtx& ctx,
   return m_kernel->online(ctx, args.data(), args.size());
 }
 
-}  // namespace scl::ops
+}  // namespace sharea::ops

@@ -17,8 +17,8 @@
 //   x_i ∈ (−1, 0.8)（n 元素全在该域内；softmax_ot.h 头注推导）。超域 Newton 除法
 //   可能发散（错误结果而非错误码——域检查是调用方/量化工具职责，见该后端头注）。
 // 输出：z 的本方份额（n 元素；Σ z_i ≈ 1）。
-#ifndef SCL_OPS_TRANSFORMER_SOFTMAX_H_
-#define SCL_OPS_TRANSFORMER_SOFTMAX_H_
+#ifndef SHAREA_OPS_TRANSFORMER_SOFTMAX_H_
+#define SHAREA_OPS_TRANSFORMER_SOFTMAX_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -30,7 +30,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops {
+namespace sharea::ops {
 
 // SecureSoftmax：Softmax 算子的用户 API 壳（构造/生命周期语义同 SecureGELU）。
 class SecureSoftmax {
@@ -58,6 +58,6 @@ class SecureSoftmax {
   std::unique_ptr<IBackendKernel> m_kernel;
 };
 
-}  // namespace scl::ops
+}  // namespace sharea::ops
 
-#endif  // SCL_OPS_TRANSFORMER_SOFTMAX_H_
+#endif  // SHAREA_OPS_TRANSFORMER_SOFTMAX_H_

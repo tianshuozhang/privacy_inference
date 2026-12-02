@@ -40,7 +40,7 @@
 #include "crypto/prg/aes_ref.h"
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::ot {
+namespace sharea::crypto::ot {
 
 namespace {
 
@@ -125,7 +125,7 @@ Status bytes_to_bn(const std::uint8_t* in, BIGNUM** out) {
 
 // BIGNUM → SecureBuffer 256 字节（秘密指数持久化）。
 Status bn_to_secure(const BIGNUM* x,
-                    scl::SecureBuffer<std::uint8_t, kNpDhFieldBytes>& out) {
+                    sharea::SecureBuffer<std::uint8_t, kNpDhFieldBytes>& out) {
   const int len = BN_num_bytes(x);
   if (len < 0 || static_cast<std::size_t>(len) > kNpDhFieldBytes) {
     return Status::err({SclErrorCode::kInternal, "base_ot: BN size out of range"});
@@ -141,7 +141,7 @@ Status bn_to_secure(const BIGNUM* x,
 }
 
 // Prg → 均匀 Z_q 指数（拒绝采样 32 字节 < q）。
-Status sample_exp_from_prg(scl::crypto::prg::Prg& prg, const BIGNUM* q, BIGNUM** out) {
+Status sample_exp_from_prg(sharea::crypto::prg::Prg& prg, const BIGNUM* q, BIGNUM** out) {
   std::uint8_t buf[32];
   for (int attempt = 0; attempt < 128; ++attempt) {  // 拒绝率 < 2^-79
     prg.fill(reinterpret_cast<std::uint64_t*>(buf), 4);
@@ -163,7 +163,7 @@ Status sample_exp_from_prg(scl::crypto::prg::Prg& prg, const BIGNUM* q, BIGNUM**
 
 // H(x)：AES 双级 PRF（文件头注记；x 为 256 字节，out 为 16 字节）。
 void np_hash(const std::uint8_t* x, std::uint8_t* out16) noexcept {
-  namespace prg_ns = scl::crypto::prg;
+  namespace prg_ns = sharea::crypto::prg;
   prg_ns::Aes128RoundKeys rk1 = prg_ns::Aes128RoundKeys::expand(x);
   std::uint8_t mid[prg_ns::kAesBlockSize];
   prg_ns::aes128_encrypt_block_ref(rk1, x + prg_ns::kAesBlockSize, mid);
@@ -181,7 +181,7 @@ Status np_kdf(const std::uint8_t* k16, std::size_t len, std::uint8_t* out) {
     return Status::err(
         {SclErrorCode::kInvalidArgument, "base_ot: payload length exceeds NP bound"});
   }
-  namespace prg_ns = scl::crypto::prg;
+  namespace prg_ns = sharea::crypto::prg;
   prg_ns::Aes128RoundKeys rk = prg_ns::Aes128RoundKeys::expand(k16);
   std::uint8_t ctr[prg_ns::kAesBlockSize] = {0};
   std::uint8_t blk[prg_ns::kAesBlockSize];
@@ -248,7 +248,7 @@ Status NpReceiver::recv_step1_make_pk(const std::uint8_t* c, std::uint8_t* pk) {
         st = bn_error("decode C");
         break;
       }
-      scl::crypto::prg::Prg prg;  // 独立 OS 种子流（每 receiver 实例）
+      sharea::crypto::prg::Prg prg;  // 独立 OS 种子流（每 receiver 实例）
       if (sample_exp_from_prg(prg, grp.q, &r).is_err()) {
         st = bn_error("sample r");
         break;
@@ -394,7 +394,7 @@ Status NpSender::send_step1_make_c(std::uint8_t* c) {
       st = bn_error("init");
       break;
     }
-    scl::crypto::prg::Prg prg;  // 独立 OS 种子流
+    sharea::crypto::prg::Prg prg;  // 独立 OS 种子流
     BIGNUM* a = nullptr;
     do {
       if (sample_exp_from_prg(prg, grp.q, &a).is_err()) {
@@ -606,4 +606,4 @@ Status np_base_ot_batch(const std::uint8_t* choices, std::size_t n, std::size_t 
   return Status::ok();
 }
 
-}  // namespace scl::crypto::ot
+}  // namespace sharea::crypto::ot

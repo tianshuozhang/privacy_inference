@@ -10,7 +10,7 @@
 // matmul kernel（运行时 lookup，无编译期横向 include）**——ops/conv 不 include
 // ops/matmul/matmul.h，§5.1-5 编译期禁令不触碰；§2.2 的协议级复用（Beaver
 // 在线协议 = matmul 后端的协议）完整保留。类型擦除载荷（MatMulShape）经
-// registry 契约传递，不引用 scl::ops::MatMulShape 类型名。
+// registry 契约传递，不引用 sharea::ops::MatMulShape 类型名。
 //
 // ============ 算子语义 ============
 // 输入 x：[C, H, W]（kShare，双方各持份额；行主序展平 C·H·W）；
@@ -36,8 +36,8 @@
 //   conv.offline(ctx);
 //   auto y = conv.online(ctx, {InputArg(x_share), InputArg(W, kLocalPlain)});
 //   // y 需调用方接 trunc_share（见上）——与 fc 层链同构。
-#ifndef SCL_OPS_CONV_CONV_H_
-#define SCL_OPS_CONV_CONV_H_
+#ifndef SHAREA_OPS_CONV_CONV_H_
+#define SHAREA_OPS_CONV_CONV_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -49,7 +49,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops {
+namespace sharea::ops {
 
 // ConvParams：SecureConv 的形状/步长/填充参数（公开协议参数）。
 // M2 支持任意 stride/pad（参数化；pad=0 与 same 型配置均由参数表达）。
@@ -67,7 +67,7 @@ struct ConvParams {
 };
 
 // im2col 参数（registry 类型擦除传递给 matmul 后端的载荷；**不引用
-// scl::ops::MatMulShape**——横向依赖决策：conv 不 include ops/matmul）。
+// sharea::ops::MatMulShape**——横向依赖决策：conv 不 include ops/matmul）。
 // 布局契约与 MatMulShape 二进制一致（三个 uint32 的 M/K/N——registry bind
 // 的类型擦除通道按字节透传，matmul 后端 down cast 的布局契约由本结构定义侧
 // 注记保证；static_assert 于 conv.cpp）。
@@ -130,6 +130,6 @@ class SecureConv {
   std::unique_ptr<IBackendKernel> m_kernel;
 };
 
-}  // namespace scl::ops
+}  // namespace sharea::ops
 
-#endif  // SCL_OPS_CONV_CONV_H_
+#endif  // SHAREA_OPS_CONV_CONV_H_

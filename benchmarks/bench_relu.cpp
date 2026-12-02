@@ -29,28 +29,28 @@
 // 后端实现链接锚（ops_test.cc 同模式）。
 #include "ops/backends/fss/relu_fss.h"
 
-using namespace scl;
-using scl::ops::SecureReLU;
-using scl::test::sim::SimPair;
+using namespace sharea;
+using sharea::ops::SecureReLU;
+using sharea::test::sim::SimPair;
 
 namespace {
 
 [[maybe_unused]] const volatile bool scl_tu_anchor = [] {
-  scl::ops::backends::ReluFssBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::ReluFssBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 
 // 基准数据 PRG（固定种子：域 "BRL"）。
-scl::crypto::prg::Prg make_bench_prg() {
+sharea::crypto::prg::Prg make_bench_prg() {
   const std::uint8_t seed[16] = {0x42, 0x52, 0x4C, 0x21, 0x00, 0x00, 0x00, 0x00,
                                  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02};
-  return scl::crypto::prg::Prg(seed).derive_child(0xBACC, 0);
+  return sharea::crypto::prg::Prg(seed).derive_child(0xBACC, 0);
 }
 
 // 单规模基准：同 bench_matmul 的计时口径（SCHEMA.md §4）。
 // 进度经 stderr（stdout 只输出 schema 结果——调用方重定向 JSON/CSV 不受污染）。
 bool bench_one_size(std::size_t ne, unsigned warmup, unsigned iterations,
-                    scl::bench::BenchRecord* rec) {
+                    sharea::bench::BenchRecord* rec) {
   const unsigned scale = 14;
   auto prg = make_bench_prg();
   std::fprintf(stderr, "bench_relu: n=%zu (warmup=%u iters=%u) ...\n", ne, warmup,
@@ -79,7 +79,7 @@ bool bench_one_size(std::size_t ne, unsigned warmup, unsigned iterations,
     if (probe.meta() == nullptr) {
       return false;
     }
-    security = scl::bench::security_level_str(probe.meta()->security);
+    security = sharea::bench::security_level_str(probe.meta()->security);
   }
 
   for (unsigned iter = 0; iter < warmup + iterations; ++iter) {
@@ -90,7 +90,7 @@ bool bench_one_size(std::size_t ne, unsigned warmup, unsigned iterations,
     const std::size_t hw = std::thread::hardware_concurrency();
     const std::size_t nthreads = hw > 1 ? hw / 2 : 1;
     SimPair sim(scale, nthreads);
-    auto xs = scl::split_secret<Z64, Plain>(xu.data(), mu.data(), ne);
+    auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mu.data(), ne);
 
     SecureReLU relu(static_cast<std::uint32_t>(ne), "fss");
     if (relu.meta() == nullptr) {
@@ -98,13 +98,13 @@ bool bench_one_size(std::size_t ne, unsigned warmup, unsigned iterations,
     }
 
     // ---- 离线阶段计时（dealer 物料生成不计入，SCHEMA.md §4-4）----
-    const auto t0 = scl::bench::SteadyClock::now();
+    const auto t0 = sharea::bench::SteadyClock::now();
     if (relu.offline(sim.ctx0()).is_err() || relu.offline(sim.ctx1()).is_err()) {
       return false;
     }
-    const auto t1 = scl::bench::SteadyClock::now();
+    const auto t1 = sharea::bench::SteadyClock::now();
     sim.dealer_put_relu(1, ne);
-    const auto t2 = scl::bench::SteadyClock::now();
+    const auto t2 = sharea::bench::SteadyClock::now();
 
     std::vector<Share> y0, y1;
     auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
@@ -117,8 +117,8 @@ bool bench_one_size(std::size_t ne, unsigned warmup, unsigned iterations,
       args.push_back(InputArg::from_share(Share(std::move(xs.second))));
       return relu.online(ctx, std::move(args));
     };
-    scl::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
-    const auto t3 = scl::bench::SteadyClock::now();
+    sharea::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+    const auto t3 = sharea::bench::SteadyClock::now();
 
     if (iter >= warmup) {
       const std::uint64_t off_elapsed =
@@ -131,9 +131,9 @@ bool bench_one_size(std::size_t ne, unsigned warmup, unsigned iterations,
       online_ns.push_back(on_elapsed);
       e2e_ns.push_back(off_elapsed + on_elapsed);
       // 通信量：全通道计数（新 SimPair 从零计）。
-      const scl::bench::ChannelCounters d =
-          scl::bench::channel_delta(sim.channel0(), sim.channel1(),
-                                    scl::bench::ChannelCounters{});
+      const sharea::bench::ChannelCounters d =
+          sharea::bench::channel_delta(sim.channel0(), sim.channel1(),
+                                    sharea::bench::ChannelCounters{});
       online_bytes = d.sent;
     }
 
@@ -155,9 +155,9 @@ bool bench_one_size(std::size_t ne, unsigned warmup, unsigned iterations,
   rec->backend = "fss";
   rec->shape_str = "n=" + std::to_string(ne);
   rec->iterations = iterations;
-  rec->e2e_ns = scl::bench::median_of(e2e_ns);
-  rec->online_ns = scl::bench::median_of(online_ns);
-  rec->offline_ns = scl::bench::median_of(offline_ns);
+  rec->e2e_ns = sharea::bench::median_of(e2e_ns);
+  rec->online_ns = sharea::bench::median_of(online_ns);
+  rec->offline_ns = sharea::bench::median_of(offline_ns);
   rec->online_bytes = online_bytes;
   rec->offline_bytes = 0;  // M1 dealer 模式（SCHEMA.md §4-4）
   rec->security_level = security;
@@ -173,7 +173,7 @@ int main(int argc, char** argv) {
   const char* host = (argc > 1) ? argv[1] : "unknown-host";
   // 输出格式（argv[2]）：json | csv | both（同 bench_matmul）。
   const char* fmt = (argc > 2) ? argv[2] : "both";
-  scl::bench::set_host(host);
+  sharea::bench::set_host(host);
 
   // 迭代策略（如实入记录 iterations 字段）：小规模 5 次；10^5/10^6 的 dealer
   // 物料生成（每元素 2 份 DCF key，M1 参考实现逐 key GGM 64 层）成本高——
@@ -184,9 +184,9 @@ int main(int argc, char** argv) {
   };
   const SizeSpec sizes[] = {{1000, 5}, {10000, 5}, {100000, 2}, {1000000, 2}};
 
-  std::vector<scl::bench::BenchRecord> records;
+  std::vector<sharea::bench::BenchRecord> records;
   for (const SizeSpec& spec : sizes) {
-    scl::bench::BenchRecord rec;
+    sharea::bench::BenchRecord rec;
     if (!bench_one_size(spec.ne, /*warmup=*/1, spec.iterations, &rec)) {
       std::fprintf(stderr, "bench_relu: FAIL at n=%zu\n", spec.ne);
       return 1;
@@ -195,10 +195,10 @@ int main(int argc, char** argv) {
   }
 
   if (std::string(fmt) != "csv") {
-    std::fputs(scl::bench::results_json("micro", records).c_str(), stdout);
+    std::fputs(sharea::bench::results_json("micro", records).c_str(), stdout);
   }
   if (std::string(fmt) != "json") {
-    std::fputs(scl::bench::results_csv(records).c_str(), stdout);
+    std::fputs(sharea::bench::results_csv(records).c_str(), stdout);
   }
   return 0;
 }

@@ -18,8 +18,8 @@
 //     b) make_party(role, channel, threads)：独占池（threads 构造新池，
 //        归 Party 独有——单方部署场景便捷入口；party 持 unique_ptr）。
 //   主签名的 threads 参数由 b 覆盖（默认 16 与主文档一致）。
-#ifndef SCL_RUNTIME_PARTY_H_
-#define SCL_RUNTIME_PARTY_H_
+#ifndef SHAREA_RUNTIME_PARTY_H_
+#define SHAREA_RUNTIME_PARTY_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -28,7 +28,7 @@
 #include "runtime/channel.h"
 #include "runtime/thread_pool.h"
 
-namespace scl {
+namespace sharea {
 
 // 参与方角色（development-plan.md §2.1：client-server 2PC 主轴；
 // Helper 为 M4 3PC 档预留）。
@@ -77,6 +77,6 @@ std::unique_ptr<Party> make_party(Role role, IChannel& channel,
 std::unique_ptr<Party> make_party(Role role, IChannel& channel,
                                   ThreadPool& shared_pool);
 
-}  // namespace scl
+}  // namespace sharea
 
-#endif  // SCL_RUNTIME_PARTY_H_
+#endif  // SHAREA_RUNTIME_PARTY_H_

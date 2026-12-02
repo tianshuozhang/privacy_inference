@@ -20,7 +20,7 @@
 #define SCL_TEST_HAVE_NEON 1
 #endif
 
-using namespace scl::crypto::prg;
+using namespace sharea::crypto::prg;
 
 namespace {
 
@@ -236,12 +236,12 @@ void test_secure_buffer_wipe() {
   // 析构清零不可直接观察（内存已释放）——以 move 后源清零为可观察断言；
   // 析构路径与 move 路径共用 wipe()（utils/secure_wipe.h），move 覆盖即
   // 覆盖 wipe 语义。
-  scl::SecureBuffer<std::uint8_t, 16> a;
+  sharea::SecureBuffer<std::uint8_t, 16> a;
   a.resize(16);
   for (std::size_t i = 0; i < 16; ++i) {
     a[i] = static_cast<std::uint8_t>(i);
   }
-  scl::SecureBuffer<std::uint8_t, 16> b(std::move(a));
+  sharea::SecureBuffer<std::uint8_t, 16> b(std::move(a));
   // move 后源已清零：size 0 且全字节零。
   CHECK(a.size() == 0);
   bool all_zero = true;
@@ -259,7 +259,7 @@ void test_secure_buffer_wipe() {
   // seed_from_os 产物经 SecureBuffer move 后同样清零（种子是秘密，§4.2）。
   auto seed = seed_from_os();
   CHECK(seed.size() == 16);
-  scl::SecureBuffer<std::uint8_t, 16> seed_moved(std::move(seed));
+  sharea::SecureBuffer<std::uint8_t, 16> seed_moved(std::move(seed));
   CHECK(seed.size() == 0);
   all_zero = true;
   for (std::size_t i = 0; i < seed_moved.capacity(); ++i) {

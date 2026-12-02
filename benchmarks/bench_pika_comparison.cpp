@@ -66,35 +66,35 @@
 #include "ops/backends/he/matmul_he.h"
 #include "ops/backends/ot/matmul_ot.h"
 
-using namespace scl;
-using scl::ops::SecureMatMul;
-using scl::ops::SecureReLU;
-using scl::test::sim::SimPair;
+using namespace sharea;
+using sharea::ops::SecureMatMul;
+using sharea::ops::SecureReLU;
+using sharea::test::sim::SimPair;
 
 namespace {
 
 [[maybe_unused]] const volatile bool scl_tu_anchor_ot = [] {
-  scl::ops::backends::MatMulOtBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::MatMulOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 [[maybe_unused]] const volatile bool scl_tu_anchor_he = [] {
-  scl::ops::backends::MatMulHeBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::MatMulHeBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 [[maybe_unused]] const volatile bool scl_tu_anchor_fss = [] {
-  scl::ops::backends::ReluFssBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::ReluFssBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 [[maybe_unused]] const volatile bool scl_tu_anchor_gc = [] {
-  scl::ops::backends::ReluGcBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::ReluGcBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 
 // 基准数据 PRG（固定种子：域 "BPC" = bench pika comparison）。
-scl::crypto::prg::Prg make_bench_prg() {
+sharea::crypto::prg::Prg make_bench_prg() {
   const std::uint8_t seed[16] = {0x42, 0x50, 0x43, 0x21, 0x00, 0x00, 0x00, 0x00,
                                  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01};
-  return scl::crypto::prg::Prg(seed).derive_child(0xBACC, 0);
+  return sharea::crypto::prg::Prg(seed).derive_child(0xBACC, 0);
 }
 
 // 明文矩阵积 oracle（同 bench_matmul）。
@@ -120,7 +120,7 @@ std::vector<std::int64_t> plain_matmul(const std::vector<std::int64_t>& x,
 bool bench_matmul_shape(const std::string& backend, std::uint32_t m,
                         std::uint32_t k, std::uint32_t n, unsigned warmup,
                         unsigned iterations, const char* network_label,
-                        scl::bench::BenchRecord* rec) {
+                        sharea::bench::BenchRecord* rec) {
   const unsigned scale = 14;
   auto prg = make_bench_prg();
   const std::size_t xk = static_cast<std::size_t>(m) * k;
@@ -156,22 +156,22 @@ bool bench_matmul_shape(const std::string& backend, std::uint32_t m,
   {
     SecureMatMul probe({m, k, n}, backend.c_str());
     if (probe.meta() == nullptr) return false;
-    security = scl::bench::security_level_str(probe.meta()->security);
+    security = sharea::bench::security_level_str(probe.meta()->security);
   }
 
   for (unsigned iter = 0; iter < warmup + iterations; ++iter) {
     SimPair sim(scale);
-    auto xs = scl::split_secret<Z64, Plain>(xu.data(), mu_x.data(), xk);
-    auto ws = scl::split_secret<Z64, Plain>(wu.data(), mu_w.data(), kn);
+    auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mu_x.data(), xk);
+    auto ws = sharea::split_secret<Z64, Plain>(wu.data(), mu_w.data(), kn);
     SecureMatMul mm({m, k, n}, backend.c_str());
     if (mm.meta() == nullptr) return false;
-    const auto t0 = scl::bench::SteadyClock::now();
+    const auto t0 = sharea::bench::SteadyClock::now();
     if (mm.offline(sim.ctx0()).is_err() || mm.offline(sim.ctx1()).is_err())
       return false;
-    const auto t1 = scl::bench::SteadyClock::now();
-    offline_bytes = scl::bench::channel_delta(sim.channel0(), sim.channel1(), {}).sent;
+    const auto t1 = sharea::bench::SteadyClock::now();
+    offline_bytes = sharea::bench::channel_delta(sim.channel0(), sim.channel1(), {}).sent;
     if (!is_he) sim.dealer_put_triple_matmul(1, m, k, n);
-    const auto t2 = scl::bench::SteadyClock::now();
+    const auto t2 = sharea::bench::SteadyClock::now();
     std::vector<Share> y0, y1;
     auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
       std::vector<InputArg> args;
@@ -191,8 +191,8 @@ bool bench_matmul_shape(const std::string& backend, std::uint32_t m,
         args.push_back(InputArg::from_share(Share(std::move(ws.second))));
       return mm.online(ctx, std::move(args));
     };
-    scl::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
-    const auto t3 = scl::bench::SteadyClock::now();
+    sharea::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+    const auto t3 = sharea::bench::SteadyClock::now();
     if (iter >= warmup) {
       const std::uint64_t off_e = static_cast<std::uint64_t>(
           std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count());
@@ -202,7 +202,7 @@ bool bench_matmul_shape(const std::string& backend, std::uint32_t m,
       online_ns.push_back(on_e);
       e2e_ns.push_back(off_e + on_e);
       online_bytes =
-          scl::bench::channel_delta(sim.channel0(), sim.channel1(), {}).sent;
+          sharea::bench::channel_delta(sim.channel0(), sim.channel1(), {}).sent;
     }
     if (y0.empty() || y1.empty()) return false;
     for (std::size_t i = 0; i < expect.size(); ++i) {
@@ -217,9 +217,9 @@ bool bench_matmul_shape(const std::string& backend, std::uint32_t m,
   rec->shape_str = std::string(network_label) + ":" + std::to_string(m) + "x" +
                    std::to_string(k) + "x" + std::to_string(n);
   rec->iterations = iterations;
-  rec->e2e_ns = scl::bench::median_of(e2e_ns);
-  rec->online_ns = scl::bench::median_of(online_ns);
-  rec->offline_ns = scl::bench::median_of(offline_ns);
+  rec->e2e_ns = sharea::bench::median_of(e2e_ns);
+  rec->online_ns = sharea::bench::median_of(online_ns);
+  rec->offline_ns = sharea::bench::median_of(offline_ns);
   rec->online_bytes = online_bytes;
   rec->offline_bytes = offline_bytes;
   rec->security_level = security;
@@ -233,7 +233,7 @@ bool bench_matmul_shape(const std::string& backend, std::uint32_t m,
 bool bench_relu_shape(const std::string& backend, std::size_t ne,
                       unsigned warmup, unsigned iterations,
                       const char* network_label,
-                      scl::bench::BenchRecord* rec) {
+                      sharea::bench::BenchRecord* rec) {
   const unsigned scale = 14;
   auto prg = make_bench_prg();
   std::fprintf(stderr, "bench_pika: relu %s n=%zu ...\n", backend.c_str(), ne);
@@ -253,23 +253,23 @@ bool bench_relu_shape(const std::string& backend, std::size_t ne,
   {
     SecureReLU probe(static_cast<std::uint32_t>(ne), backend.c_str());
     if (probe.meta() == nullptr) return false;
-    security = scl::bench::security_level_str(probe.meta()->security);
+    security = sharea::bench::security_level_str(probe.meta()->security);
   }
   for (unsigned iter = 0; iter < warmup + iterations; ++iter) {
     // M2-6.3-9：fss 后端 DCF eval 并行化（gc 不需要但无害——单线程回落）。
     const std::size_t hw = std::thread::hardware_concurrency();
     const std::size_t nthreads = hw > 1 ? hw / 2 : 1;
     SimPair sim(scale, nthreads);
-    auto xs = scl::split_secret<Z64, Plain>(xu.data(), mu.data(), ne);
+    auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mu.data(), ne);
     SecureReLU relu(static_cast<std::uint32_t>(ne), backend.c_str());
     if (relu.meta() == nullptr) return false;
-    const auto t0 = scl::bench::SteadyClock::now();
+    const auto t0 = sharea::bench::SteadyClock::now();
     if (relu.offline(sim.ctx0()).is_err() || relu.offline(sim.ctx1()).is_err())
       return false;
-    const auto t1 = scl::bench::SteadyClock::now();
+    const auto t1 = sharea::bench::SteadyClock::now();
     if (backend == "fss") sim.dealer_put_relu(1, ne);
     else if (backend == "gc") sim.dealer_put_relu_gc(1, ne);
-    const auto t2 = scl::bench::SteadyClock::now();
+    const auto t2 = sharea::bench::SteadyClock::now();
     std::vector<Share> y0, y1;
     auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
       std::vector<InputArg> args;
@@ -281,8 +281,8 @@ bool bench_relu_shape(const std::string& backend, std::size_t ne,
       args.push_back(InputArg::from_share(Share(std::move(xs.second))));
       return relu.online(ctx, std::move(args));
     };
-    scl::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
-    const auto t3 = scl::bench::SteadyClock::now();
+    sharea::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+    const auto t3 = sharea::bench::SteadyClock::now();
     if (iter >= warmup) {
       const std::uint64_t off_e = static_cast<std::uint64_t>(
           std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count());
@@ -292,7 +292,7 @@ bool bench_relu_shape(const std::string& backend, std::size_t ne,
       online_ns.push_back(on_e);
       e2e_ns.push_back(off_e + on_e);
       online_bytes =
-          scl::bench::channel_delta(sim.channel0(), sim.channel1(), {}).sent;
+          sharea::bench::channel_delta(sim.channel0(), sim.channel1(), {}).sent;
     }
     if (y0.empty() || y1.empty() || y0[0].size() != ne) return false;
     for (std::size_t i = 0; i < ne; ++i) {
@@ -305,9 +305,9 @@ bool bench_relu_shape(const std::string& backend, std::size_t ne,
   rec->backend = backend;
   rec->shape_str = std::string(network_label) + ":n=" + std::to_string(ne);
   rec->iterations = iterations;
-  rec->e2e_ns = scl::bench::median_of(e2e_ns);
-  rec->online_ns = scl::bench::median_of(online_ns);
-  rec->offline_ns = scl::bench::median_of(offline_ns);
+  rec->e2e_ns = sharea::bench::median_of(e2e_ns);
+  rec->online_ns = sharea::bench::median_of(online_ns);
+  rec->offline_ns = sharea::bench::median_of(offline_ns);
   rec->online_bytes = online_bytes;
   rec->offline_bytes = 0;
   rec->security_level = security;
@@ -348,7 +348,7 @@ const PikaRef kPikaRefs[] = {
 // 1. 标准 schema JSON/CSV（我们的数字）；
 // 2. 对比表（人类可读，stdout stderr——不进 schema 字段，SCHEMA.md §2 无
 //    pika_reference 字段；版本不动——对比表在报告层呈现）。
-void print_comparison_table(const std::vector<scl::bench::BenchRecord>& ours) {
+void print_comparison_table(const std::vector<sharea::bench::BenchRecord>& ours) {
   std::fprintf(stderr, "\n==== Pika/Cheetah 口径对比表 ====\n");
   std::fprintf(stderr, "%-8s %-12s %-20s %-15s %-15s %-15s %-15s\n",
                "op", "backend", "shape", "our_lan_ns", "our_online_ns",
@@ -403,7 +403,7 @@ int main(int argc, char** argv) {
   const char* fmt = (argc > 2) ? argv[2] : "both";
   // network 参数（argv[3]）：lan | wan | both（默认 lan——WAN 需 netem 塑形）
   const char* network = (argc > 3) ? argv[3] : "lan";
-  scl::bench::set_host(host);
+  sharea::bench::set_host(host);
   const unsigned warmup = 1;
   const unsigned iterations = 3;  // 减少 iter（Pika 对比表侧重覆盖面非统计精度）
 
@@ -422,7 +422,7 @@ int main(int argc, char** argv) {
     }
   }
 
-  std::vector<scl::bench::BenchRecord> records;
+  std::vector<sharea::bench::BenchRecord> records;
   const char* net_label = wan_shaped ? "wan" : "lan";
 
   // ---- matmul：ot + he 后端 × 3 shapes（ResNet-50 per-layer 口径，缩小）----
@@ -435,7 +435,7 @@ int main(int argc, char** argv) {
 
   // ot 后端
   for (const auto& sh : shapes) {
-    scl::bench::BenchRecord rec;
+    sharea::bench::BenchRecord rec;
     if (!bench_matmul_shape("ot", sh.m, sh.k, sh.n, warmup, iterations,
                             net_label, &rec)) {
       std::fprintf(stderr, "bench_pika: FAIL matmul ot %ux%ux%u\n", sh.m, sh.k,
@@ -448,7 +448,7 @@ int main(int argc, char** argv) {
   // he 后端（仅 Linux——SEAL IMPORTED 目标存在时）
   // 检测 he 后端是否注册
   bool has_he = false;
-  for (const auto& meta : scl::list_backends("matmul")) {
+  for (const auto& meta : sharea::list_backends("matmul")) {
     if (std::string(meta.id.backend_name) == "he") {
       has_he = true;
       break;
@@ -456,7 +456,7 @@ int main(int argc, char** argv) {
   }
   if (has_he) {
     for (const auto& sh : shapes) {
-      scl::bench::BenchRecord rec;
+      sharea::bench::BenchRecord rec;
       if (!bench_matmul_shape("he", sh.m, sh.k, sh.n, warmup, iterations,
                               net_label, &rec)) {
         std::fprintf(stderr, "bench_pika: FAIL matmul he %ux%ux%u\n", sh.m,
@@ -480,7 +480,7 @@ int main(int argc, char** argv) {
 
   // fss 后端
   for (const auto& rs : rsizes) {
-    scl::bench::BenchRecord rec;
+    sharea::bench::BenchRecord rec;
     if (!bench_relu_shape("fss", rs.ne, warmup, rs.iters, net_label, &rec)) {
       std::fprintf(stderr, "bench_pika: FAIL relu fss n=%zu\n", rs.ne);
       return 1;
@@ -491,7 +491,7 @@ int main(int argc, char** argv) {
   // gc 后端（小规模——GC 大规模慢）
   const RSize gc_sizes[] = {{10000, 2}};
   for (const auto& rs : gc_sizes) {
-    scl::bench::BenchRecord rec;
+    sharea::bench::BenchRecord rec;
     if (!bench_relu_shape("gc", rs.ne, warmup, rs.iters, net_label, &rec)) {
       std::fprintf(stderr, "bench_pika: FAIL relu gc n=%zu\n", rs.ne);
       return 1;
@@ -502,10 +502,10 @@ int main(int argc, char** argv) {
   // ---- 输出 ----
   // 标准 schema JSON/CSV（我们的数字）
   if (std::string(fmt) != "csv") {
-    std::fputs(scl::bench::results_json("micro", records).c_str(), stdout);
+    std::fputs(sharea::bench::results_json("micro", records).c_str(), stdout);
   }
   if (std::string(fmt) != "json") {
-    std::fputs(scl::bench::results_csv(records).c_str(), stdout);
+    std::fputs(sharea::bench::results_csv(records).c_str(), stdout);
   }
 
   // 对比表（stderr——人类可读报告层）

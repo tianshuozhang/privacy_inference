@@ -20,7 +20,7 @@
 #include "crypto/prg/aes_ref.h"
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::ot {
+namespace sharea::crypto::ot {
 
 namespace {
 
@@ -42,7 +42,7 @@ std::size_t silent_rbytes(std::size_t mprime) noexcept {
 // H(i, v16)：AES_{v16}(blk(i))（与 IKNP 同结构；域分离 0x53 区分协议族）。
 void silent_mask_hash(std::uint64_t i, const std::uint8_t* v16,
                       std::uint8_t* out16) noexcept {
-  namespace prg_ns = scl::crypto::prg;
+  namespace prg_ns = sharea::crypto::prg;
   std::uint8_t blk[prg_ns::kAesBlockSize] = {0};
   blk[0] = 0x53;  // 域分离（Silent OT/LS-IKNP）
   for (int b = 0; b < 8; ++b) {
@@ -85,7 +85,7 @@ void silent_expand_row(std::uint64_t i, const std::uint8_t* qbase_rows, std::uin
 
 // A_{i,k} = bit k of AES_{K_A}(0x53 || LE64(i) || 0×7)（公开；头注推导）。
 void silent_a_row(std::uint64_t i, std::uint8_t* a_row16) noexcept {
-  namespace prg_ns = scl::crypto::prg;
+  namespace prg_ns = sharea::crypto::prg;
   std::uint8_t blk[prg_ns::kAesBlockSize] = {0};
   blk[0] = 0x53;
   for (int b = 0; b < 8; ++b) {
@@ -108,7 +108,7 @@ Status SilentOtSender::base_ot_step1(const std::uint8_t* c_frame, std::size_t nu
   m_num_ot = num_ot;
   m_mprime = silent_mprime(num_ot);
   // s ←$ {0,1}^κ（Prg）。
-  scl::crypto::prg::Prg prg;
+  sharea::crypto::prg::Prg prg;
   m_s.resize(kSilentKappa / 8);
   prg.fill(m_s.data(), 2);
   const auto* s_bytes = reinterpret_cast<const std::uint8_t*>(m_s.data());
@@ -133,7 +133,7 @@ SCL_CT_ANNOTATE
 static Status silent_sender_base_ot_step2(const std::uint8_t* s16,
                                           std::vector<NpReceiver>& np_base,
                                           const std::uint8_t* e_frame,
-                                          scl::SecretVec& qbase_rows) {
+                                          sharea::SecretVec& qbase_rows) {
   // 每对 payload 16B（恒定——离线通信核心）；解出 V_j = T_base_{*,j} ⊕
   // (s_j·r_base)（NP 解密剥 KDF）→ 散写 Q_base（κ 行，行存 16B）。
   qbase_rows.assign(kSilentKappa * 2, 0);
@@ -189,8 +189,8 @@ Status SilentOtSender::kos_make_chi(std::uint8_t* chi_frame) {
     return Status::err({SclErrorCode::kInvalidArgument, "silent_ot: base_ot_step1 first"});
   }
   // χ ←$ {0,1}^{m'}（Prg；字节语义 0/1）。
-  scl::crypto::prg::Prg prg;
-  scl::SecretVec words((m_mprime + 63) / 64);
+  sharea::crypto::prg::Prg prg;
+  sharea::SecretVec words((m_mprime + 63) / 64);
   prg.fill(words.data(), words.size());
   const auto* bits = reinterpret_cast<const std::uint8_t*>(words.data());
   for (std::size_t i = 0; i < m_mprime; ++i) {
@@ -342,7 +342,7 @@ Status SilentOtReceiver::base_ot_step1(std::size_t num_ot, std::uint8_t* c_frame
   m_mprime = silent_mprime(num_ot);
   const std::size_t rbytes = silent_rbytes(m_mprime);
   // σ ←$ {0,1}^128；r_base ←$ {0,1}^κ（Prg，独立流）。
-  scl::crypto::prg::Prg prg;
+  sharea::crypto::prg::Prg prg;
   m_seed.resize(kSilentSeedBytes / 8);
   prg.fill(m_seed.data(), 2);
   m_rbase.resize(kSilentSeedBytes / 8);
@@ -351,7 +351,7 @@ Status SilentOtReceiver::base_ot_step1(std::size_t num_ot, std::uint8_t* c_frame
   m_tbase.assign(kSilentKappa * 2, 0);
   auto* tb_bytes = reinterpret_cast<std::uint8_t*>(m_tbase.data());
   {
-    namespace prg_ns = scl::crypto::prg;
+    namespace prg_ns = sharea::crypto::prg;
     const auto* seed_b = reinterpret_cast<const std::uint8_t*>(m_seed.data());
     for (std::size_t k = 0; k < kSilentKappa; ++k) {
       std::uint8_t blk[prg_ns::kAesBlockSize] = {0};
@@ -417,8 +417,8 @@ Status SilentOtReceiver::base_ot_step1(std::size_t num_ot, std::uint8_t* c_frame
 // 审查要求：无秘密相关分支；r_base 仅进掩码算术。
 // [[clang::annotate("scl-constant-time")]]
 SCL_CT_ANNOTATE
-static Status silent_receiver_base_ot_step2(const scl::SecretVec& tbase_rows,
-                                            const scl::SecretVec& rbase_bits,
+static Status silent_receiver_base_ot_step2(const sharea::SecretVec& tbase_rows,
+                                            const sharea::SecretVec& rbase_bits,
                                             std::vector<NpSender>& np_base,
                                             const std::uint8_t* pk_frame,
                                             std::uint8_t* e_frame) {
@@ -668,4 +668,4 @@ Status silent_ot_joint_correlate(std::size_t num_ot, std::uint8_t* x_frame,
   return Status::ok();
 }
 
-}  // namespace scl::crypto::ot
+}  // namespace sharea::crypto::ot

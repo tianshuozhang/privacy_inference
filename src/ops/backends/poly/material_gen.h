@@ -7,8 +7,8 @@
 // 生成器为 dealer 式（返回两半，调用方——sim/部署侧——分别入两方池）：
 // 双方一致关联物料（7 段共享随机 {A1,B1,B2} 的确定函数）的生成必然
 // dealer/交互式（与 Beaver triple 的 make_triple_pair 同理）。
-#ifndef SCL_OPS_BACKENDS_POLY_MATERIAL_GEN_H_
-#define SCL_OPS_BACKENDS_POLY_MATERIAL_GEN_H_
+#ifndef SHAREA_OPS_BACKENDS_POLY_MATERIAL_GEN_H_
+#define SHAREA_OPS_BACKENDS_POLY_MATERIAL_GEN_H_
 
 #include <cstddef>
 #include <utility>
@@ -16,15 +16,15 @@
 #include "crypto/prg/prg.h"
 #include "registry/material.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 // 生成一对 poly2 关联物料份额（契约见 poly2.h；dealer 式两半）。
 // n：元素数（7 段各 n：单项式基 {A1, B1, C1=A1B1, B2, D=B1B2, E=A1B2,
 // C2'=A1B1B2} 的份额）。约束满足性：7 段共享同一组 {A1,B1,B2} 一致随机，
 // 关联段为生成侧明文域可算的确定函数——链式依赖在三元组侧消解。
 std::pair<MaterialHandle, MaterialHandle> make_poly2_material_pair(
-    scl::crypto::prg::Prg& prg, std::size_t n);
+    sharea::crypto::prg::Prg& prg, std::size_t n);
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
-#endif  // SCL_OPS_BACKENDS_POLY_MATERIAL_GEN_H_
+#endif  // SHAREA_OPS_BACKENDS_POLY_MATERIAL_GEN_H_

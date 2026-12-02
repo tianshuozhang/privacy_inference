@@ -10,7 +10,7 @@
 #include "registry/material.h"  // register_material_type（type id 幂等注册）
 #include "runtime/channel.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 namespace {
 
@@ -206,7 +206,7 @@ BackendMeta Poly2Backend::meta() const {
   return m;
 }
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
 // ---- 静态注册（coding-standard §4.7：SCL_REGISTER_BACKEND 只在 .cpp）----
-SCL_REGISTER_BACKEND("mul2", "poly", ::scl::ops::backends::Poly2Backend)
+SCL_REGISTER_BACKEND("mul2", "poly", ::sharea::ops::backends::Poly2Backend)

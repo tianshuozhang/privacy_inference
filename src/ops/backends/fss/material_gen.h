@@ -13,8 +13,8 @@
 // 要求整份物料一次 acquire 原子取得（分开池化会跨物料错配）——DCF key 经
 // MaterialPool 池化（非任务书设想的"offline 直调 dcf_gen 经实例状态持有"：
 // per-instance 持有会破坏"online 可重复调用、每次消耗一份物料"的后端语义）。
-#ifndef SCL_OPS_BACKENDS_FSS_MATERIAL_GEN_H_
-#define SCL_OPS_BACKENDS_FSS_MATERIAL_GEN_H_
+#ifndef SHAREA_OPS_BACKENDS_FSS_MATERIAL_GEN_H_
+#define SHAREA_OPS_BACKENDS_FSS_MATERIAL_GEN_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -23,12 +23,12 @@
 #include "crypto/prg/prg.h"
 #include "registry/material.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 // 生成一对 ReLU 关联物料份额（dealer 式两半；布局见上）。
 std::pair<MaterialHandle, MaterialHandle> make_relu_material_pair(
-    scl::crypto::prg::Prg& prg, std::size_t n);
+    sharea::crypto::prg::Prg& prg, std::size_t n);
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
-#endif  // SCL_OPS_BACKENDS_FSS_MATERIAL_GEN_H_
+#endif  // SHAREA_OPS_BACKENDS_FSS_MATERIAL_GEN_H_

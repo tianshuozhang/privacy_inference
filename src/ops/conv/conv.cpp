@@ -7,7 +7,7 @@
 
 #include "registry/backend.h"
 
-namespace scl::ops {
+namespace sharea::ops {
 
 namespace {
 
@@ -108,11 +108,11 @@ SecureConv::SecureConv(ConvParams params, const char* backend_name) noexcept
 
   // ---- 2) 注册表动态 lookup matmul 后端（横向依赖决策：运行时 lookup，
   // 无编译期 include ops/matmul——§5.1-5 不触碰，§2.2 协议复用完整保留）----
-  const BackendMeta* meta = scl::lookup("matmul", backend_name);
+  const BackendMeta* meta = sharea::lookup("matmul", backend_name);
   if (meta == nullptr) {
     return;
   }
-  auto mk = scl::make_kernel(*meta);
+  auto mk = sharea::make_kernel(*meta);
   if (mk.is_err()) {
     return;
   }
@@ -185,7 +185,7 @@ Result<std::vector<Share>> SecureConv::online(PartyCtx& ctx, std::vector<InputAr
   const std::size_t kk = static_cast<std::size_t>(m_params.in_c) * m_params.k_h *
                          m_params.k_w;
   const std::size_t ohw = static_cast<std::size_t>(m_out_h) * m_out_w;
-  scl::SecretVec col(kk * ohw);
+  sharea::SecretVec col(kk * ohw);
   im2col_share(args[0].share.data(), m_params, m_out_h, m_out_w, col.data());
 
   // ---- 2) W 重排（本地公开线性变换；两形态统一重排到 wr）----
@@ -193,7 +193,7 @@ Result<std::vector<Share>> SecureConv::online(PartyCtx& ctx, std::vector<InputAr
   // kLocalPlain：明文重排（server 侧；client 侧按 conv.h 契约传 kShare 的
   // 0 份额——0 重排仍为 0）。形态保持透传给 matmul 后端（LocalPlain 的
   // "server 明文/<W>_client=0"语义在后端）。
-  scl::SecretVec wr(w_len);
+  sharea::SecretVec wr(w_len);
   const bool w_is_share = (args[1].kind == InputKind::kShare);
   if (w_is_share) {
     reorder_weight(args[1].share.data(), m_params, wr.data());
@@ -215,12 +215,12 @@ Result<std::vector<Share>> SecureConv::online(PartyCtx& ctx, std::vector<InputAr
   std::vector<InputArg> mm_args;
   mm_args.reserve(2);
   if (w_is_share) {
-    scl::AdditiveShareZ64Plain w_share(std::move(wr));
-    mm_args.push_back(InputArg::from_share(scl::Share(std::move(w_share))));
+    sharea::AdditiveShareZ64Plain w_share(std::move(wr));
+    mm_args.push_back(InputArg::from_share(sharea::Share(std::move(w_share))));
   } else if (ctx.is_server()) {
     // server：明文 W 份额化（<W>_server = W）——本地代入，绝不上信道。
-    scl::AdditiveShareZ64Plain w_share(std::move(wr));
-    mm_args.push_back(InputArg::from_share(scl::Share(std::move(w_share))));
+    sharea::AdditiveShareZ64Plain w_share(std::move(wr));
+    mm_args.push_back(InputArg::from_share(sharea::Share(std::move(w_share))));
   } else {
     // client 持 W 明文 = 调用方编排错误（server 持权重的 2PC 主轴，§2.1；
     // matmul_ot 同语义显式拒绝——conv 壳透传同一纪律）。
@@ -228,8 +228,8 @@ Result<std::vector<Share>> SecureConv::online(PartyCtx& ctx, std::vector<InputAr
         {SclErrorCode::kInvalidArgument, "SecureConv: LocalPlain W on client"});
   }
   {
-    scl::AdditiveShareZ64Plain col_share(std::move(col));
-    mm_args.push_back(InputArg::from_share(scl::Share(std::move(col_share))));
+    sharea::AdditiveShareZ64Plain col_share(std::move(col));
+    mm_args.push_back(InputArg::from_share(sharea::Share(std::move(col_share))));
   }
 
   auto y = m_kernel->online(ctx, mm_args.data(), mm_args.size());
@@ -248,7 +248,7 @@ Result<std::vector<Share>> SecureConv::online(PartyCtx& ctx, std::vector<InputAr
     // 逐输出元素 += bias[oc]（y 行主序 [oc][oh][ow]——每个 oc 段加同一 bias）。
     // take_payload + rebind 就地修改（AdditiveShare 无逐元素公开值入口——
     // 与 examples/mnist_lenet fc_one_layer 同模式）。
-    scl::SecretVec payload = y_share.value().take_payload();
+    sharea::SecretVec payload = y_share.value().take_payload();
     std::uint64_t* p = payload.data();
     for (std::uint32_t oc = 0; oc < m_params.out_c; ++oc) {
       const std::uint64_t b = bias[oc];
@@ -262,10 +262,10 @@ Result<std::vector<Share>> SecureConv::online(PartyCtx& ctx, std::vector<InputAr
     // 替换输出（y 的 vector<Share> 持有旧份额——重建单元素 vector）。
     std::vector<Share> out;
     out.reserve(1);
-    out.push_back(scl::Share(std::move(y_share).value()));
+    out.push_back(sharea::Share(std::move(y_share).value()));
     return Result<std::vector<Share>>::ok(std::move(out));
   }
   return y;
 }
 
-}  // namespace scl::ops
+}  // namespace sharea::ops

@@ -12,7 +12,7 @@
 
 #include "runtime/channel.h"
 
-namespace scl::share {
+namespace sharea::share {
 
 namespace {
 
@@ -115,4 +115,4 @@ Result<AdditiveShare<Z64, Plain>> trunc_share(const AdditiveShare<Z64, Plain>& i
       AdditiveShare<Z64, Plain>(std::move(out)));
 }
 
-}  // namespace scl::share
+}  // namespace sharea::share

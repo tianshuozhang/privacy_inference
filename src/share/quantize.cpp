@@ -4,7 +4,7 @@
 #include <cmath>
 #include <utility>
 
-namespace scl::share {
+namespace sharea::share {
 
 namespace {
 
@@ -66,4 +66,4 @@ unsigned required_headroom(unsigned layers, unsigned s) {
   return layers;
 }
 
-}  // namespace scl::share
+}  // namespace sharea::share

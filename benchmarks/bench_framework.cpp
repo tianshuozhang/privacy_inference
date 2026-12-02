@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace scl::bench {
+namespace sharea::bench {
 
 namespace {
 
@@ -216,4 +216,4 @@ std::string results_csv(const std::vector<BenchRecord>& records) {
   return s;
 }
 
-}  // namespace scl::bench
+}  // namespace sharea::bench

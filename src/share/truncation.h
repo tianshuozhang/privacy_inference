@@ -49,8 +49,8 @@
 // 在线相位全部分支仅作用于协议公开值（c、party_id、公开参数 s/n）——
 // SCL_CT_PUB 语义；份额载荷循环为直线无分支算术。无秘密参与分支，
 // 不加 SCL_CT 函数标注（加注反而误导审计方向）。
-#ifndef SCL_SHARE_TRUNCATION_H_
-#define SCL_SHARE_TRUNCATION_H_
+#ifndef SHAREA_SHARE_TRUNCATION_H_
+#define SHAREA_SHARE_TRUNCATION_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -61,7 +61,7 @@
 #include "share/arithmetic.h"
 #include "utils/result.h"
 
-namespace scl::share {
+namespace sharea::share {
 
 // 截断物料类型注册名前缀（完整名含 s："<前缀>.s<值>"——物料随机域依赖 s，
 // 不同 s 不同类型；trunc_material_type(s) 幂等注册并返回 id）。
@@ -111,6 +111,6 @@ inline std::uint64_t arith_shift_public(std::uint64_t x, unsigned s) noexcept {
 [[nodiscard]] Result<AdditiveShare<Z64, Plain>> trunc_share(
     const AdditiveShare<Z64, Plain>& in, unsigned s, Party& party, MaterialPool& pool);
 
-}  // namespace scl::share
+}  // namespace sharea::share
 
-#endif  // SCL_SHARE_TRUNCATION_H_
+#endif  // SHAREA_SHARE_TRUNCATION_H_

@@ -31,7 +31,7 @@
 
 #include "crypto/prg/aes_ref.h"  // AES 单块（hash 用）
 
-namespace scl::crypto::garble {
+namespace sharea::crypto::garble {
 
 namespace {
 
@@ -45,10 +45,10 @@ void hash_pair(const std::uint64_t* la, const std::uint64_t* lb,
   std::uint8_t in_bytes[kLabelBytes];
   std::memcpy(key_bytes, la, kLabelBytes);
   std::memcpy(in_bytes, lb, kLabelBytes);
-  scl::crypto::prg::Aes128RoundKeys rk =
-      scl::crypto::prg::Aes128RoundKeys::expand(key_bytes);
+  sharea::crypto::prg::Aes128RoundKeys rk =
+      sharea::crypto::prg::Aes128RoundKeys::expand(key_bytes);
   std::uint8_t enc[kLabelBytes];
-  scl::crypto::prg::aes128_encrypt_block_ref(rk, in_bytes, enc);
+  sharea::crypto::prg::aes128_encrypt_block_ref(rk, in_bytes, enc);
   std::memcpy(out, enc, kLabelBytes);
 }
 
@@ -126,7 +126,7 @@ std::vector<GateDesc> Garbler::build_compare_circuit(std::size_t d,
 Status Garbler::garble(const std::vector<GateDesc>& gates,
                        std::uint32_t out_wire, std::uint32_t num_wires,
                        std::size_t num_inputs,
-                       scl::crypto::prg::Prg& prg,
+                       sharea::crypto::prg::Prg& prg,
                        GarbledCircuit* gc) {
   if (gc == nullptr || num_wires == 0) {
     return Status::err({SclErrorCode::kInvalidArgument,
@@ -141,8 +141,8 @@ Status Garbler::garble(const std::vector<GateDesc>& gates,
   // 分配全线 label：零 label = Prg 随机（LSB 清零——decoding bit 约定：
   //   L^0 的 LSB=0，L^1 的 LSB=1（因 R 的 LSB=1）→ active label 的 LSB =
   //   bit 值，evaluator 可直接 decode）。
-  scl::SecretVec labels0(num_wires * kLabelWords, 0);
-  scl::SecretVec labels1(num_wires * kLabelWords, 0);
+  sharea::SecretVec labels0(num_wires * kLabelWords, 0);
+  sharea::SecretVec labels1(num_wires * kLabelWords, 0);
   prg.fill(labels0.data(), num_wires * kLabelWords);
   for (std::uint32_t w = 0; w < num_wires; ++w) {
     // L^0 的 LSB 清零（decoding bit 约定）。
@@ -152,7 +152,7 @@ Status Garbler::garble(const std::vector<GateDesc>& gates,
   }
 
   // 密文行（AND 门各 4 行，XOR 门 0 行）。
-  scl::SecretVec rows;
+  sharea::SecretVec rows;
   rows.reserve(gates.size() * 4 * kLabelWords);
 
   // 逐门 garble。
@@ -206,7 +206,7 @@ Status Garbler::garble(const std::vector<GateDesc>& gates,
 // ---- encode ----
 Status Garbler::encode(const GarbledCircuit& gc,
                        const std::uint8_t* input_bits,
-                       scl::SecretVec* active_labels) const {
+                       sharea::SecretVec* active_labels) const {
   if (active_labels == nullptr || input_bits == nullptr) {
     return Status::err({SclErrorCode::kInvalidArgument, "encode: null args"});
   }
@@ -224,8 +224,8 @@ Status Garbler::encode(const GarbledCircuit& gc,
 
 // ---- Evaluator::eval ----
 Status Evaluator::eval(const GarbledCircuit& gc,
-                       const scl::SecretVec& active_labels,
-                       scl::SecretVec* out_label) {
+                       const sharea::SecretVec& active_labels,
+                       sharea::SecretVec* out_label) {
   if (out_label == nullptr) {
     return Status::err({SclErrorCode::kInvalidArgument, "eval: null out"});
   }
@@ -236,7 +236,7 @@ Status Evaluator::eval(const GarbledCircuit& gc,
   }
 
   // eval 线 active label 表（从 input active labels 起逐门求值）。
-  scl::SecretVec wire_labels(n * kLabelWords, 0);
+  sharea::SecretVec wire_labels(n * kLabelWords, 0);
   // 输入线 + 常量线：从 active_labels 拷贝（前 num_wires 个）。
   for (std::size_t i = 0; i < n; ++i) {
     wire_labels[i * kLabelWords + 0] = active_labels[i * kLabelWords + 0];
@@ -285,7 +285,7 @@ Status Evaluator::eval(const GarbledCircuit& gc,
 
 // ---- compare_joint（单进程联合，供测试）----
 Status compare_joint(std::uint64_t a, std::uint64_t b, std::size_t d,
-                     scl::crypto::prg::Prg& prg, std::uint8_t* result) {
+                     sharea::crypto::prg::Prg& prg, std::uint8_t* result) {
   if (result == nullptr || d == 0 || d > 64) {
     return Status::err({SclErrorCode::kInvalidArgument,
                         "compare_joint: bad args"});
@@ -353,4 +353,4 @@ Status compare_joint(std::uint64_t a, std::uint64_t b, std::size_t d,
   return Status::ok();
 }
 
-}  // namespace scl::crypto::garble
+}  // namespace sharea::crypto::garble

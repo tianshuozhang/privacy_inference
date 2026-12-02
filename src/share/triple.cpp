@@ -4,11 +4,11 @@
 // material_gen.cpp——依赖方向决策见该头注）。
 #include "share/triple.h"
 
-namespace scl::share {
+namespace sharea::share {
 
 MaterialTypeId triple_material_type() {
   // 幂等注册（registry/material.h 契约）。
   return register_material_type(kTripleMaterialName);
 }
 
-}  // namespace scl::share
+}  // namespace sharea::share

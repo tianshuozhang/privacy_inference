@@ -36,8 +36,8 @@
 #include "share/truncation.h"
 #include "utils/result.h"
 
-using namespace scl;
-using scl::AdditiveShareZ64Plain;
+using namespace sharea;
+using sharea::AdditiveShareZ64Plain;
 
 namespace {
 
@@ -52,11 +52,11 @@ int g_failures = 0;
   } while (0)
 
 // ---- 测试 PRG（固定种子，可复现；§4.3 测试专用随机）----
-scl::crypto::prg::Prg make_test_prg(unsigned domain) {
+sharea::crypto::prg::Prg make_test_prg(unsigned domain) {
   const std::uint8_t seed[16] = {0x53, 0x48, 0x41, 0x52, 0x45, 0x54, 0x45, 0x53,
                                  0x54, 0x00, 0x00, 0x00, static_cast<std::uint8_t>(domain),
                                  0x00, 0x00, 0x00};
-  return scl::crypto::prg::Prg(seed).derive_child(domain, 0);
+  return sharea::crypto::prg::Prg(seed).derive_child(domain, 0);
 }
 
 // ---- 1. PBT：份额和重构 == x（§8.4 核心属性，1000 次）----
@@ -72,7 +72,7 @@ void test_pbt_share_reconstruct() {
       mask[i] = prg_words[i] ^ 0x5a5a5a5a5a5a5a5aULL;  // mask 与 x 相关性不影
       // 响属性（任意 mask 都满足份额和 == x；异或扰动仅为引入变化）。
     }
-    auto [sa, sb] = scl::split_secret<Z64, Plain>(x.data(), mask.data(), n);
+    auto [sa, sb] = sharea::split_secret<Z64, Plain>(x.data(), mask.data(), n);
     for (std::size_t i = 0; i < n; ++i) {
       share0[i] = sa[i];
       share1[i] = sb[i];
@@ -97,8 +97,8 @@ void test_add_scalar_against_plaintext() {
       mask_x[i] = words[i] ^ 0xa5a5a5a5a5a5a5a5ULL;
       mask_y[i] = words[n + i] ^ 0x0f0f0f0f0f0f0f0fULL;
     }
-    auto [x0, x1] = scl::split_secret<Z64, Plain>(x.data(), mask_x.data(), n);
-    auto [y0, y1] = scl::split_secret<Z64, Plain>(y.data(), mask_y.data(), n);
+    auto [x0, x1] = sharea::split_secret<Z64, Plain>(x.data(), mask_x.data(), n);
+    auto [y0, y1] = sharea::split_secret<Z64, Plain>(y.data(), mask_y.data(), n);
 
     // 加法：(x0+y0) + (x1+y1) == x+y（模 2^64）。
     AdditiveShareZ64Plain s0 = x0 + y0;
@@ -132,7 +132,7 @@ struct TruncThreadCtx {
 };
 
 void run_trunc_thread(TruncThreadCtx* ctx) {
-  auto r = scl::share::trunc_share(*ctx->in, ctx->s, *ctx->party, *ctx->pool);
+  auto r = sharea::share::trunc_share(*ctx->in, ctx->s, *ctx->party, *ctx->pool);
   if (r.is_ok()) {
     *ctx->out = std::move(r.value());
   } else {
@@ -153,7 +153,7 @@ void test_trunc_against_plaintext() {
   Party p1(Role::kClient, *ch_pair.second, pool1, 1);
 
   MaterialPool mat0, mat1;
-  const MaterialTypeId mt = scl::share::trunc_material_type(s);
+  const MaterialTypeId mt = sharea::share::trunc_material_type(s);
   Shape sh;
   sh.dims[0] = static_cast<std::uint32_t>(n);
   sh.ndim = 1;
@@ -195,7 +195,7 @@ void test_trunc_against_plaintext() {
       mat1.put(std::move(h1));
     }
 
-    auto [x0, x1] = scl::split_secret<Z64, Plain>(x.data(), mask.data(), n);
+    auto [x0, x1] = sharea::split_secret<Z64, Plain>(x.data(), mask.data(), n);
 
     AdditiveShareZ64Plain y0, y1;
     TruncThreadCtx c0{&x0, &y0, &p0, &mat0, s};
@@ -208,7 +208,7 @@ void test_trunc_against_plaintext() {
     // 本地 reveal（明文测试用）比对明文算术右移。
     AdditiveShareZ64Plain y = y0.reveal_local(y1);
     for (std::size_t i = 0; i < n; ++i) {
-      const std::uint64_t expect = scl::share::arith_shift_public(x[i], s);
+      const std::uint64_t expect = sharea::share::arith_shift_public(x[i], s);
       CHECK(y[i] == expect);
     }
   }
@@ -226,16 +226,16 @@ void test_quantize_roundtrip() {
   for (std::size_t i = 0; i < n; ++i) {
     words[i] = (static_cast<double>(w[i] >> 16) / 281474976710656.0 - 0.5) * 2e14;  // 2^48 = 281474976710656
   }
-  auto enc = scl::share::encode(std::span<const double>(words), 14);
+  auto enc = sharea::share::encode(std::span<const double>(words), 14);
   CHECK(enc.is_ok());
   std::vector<std::int64_t> fixed = std::move(enc.value());
-  std::vector<double> back = scl::share::decode(std::span<const std::int64_t>(fixed), 14);
+  std::vector<double> back = sharea::share::decode(std::span<const std::int64_t>(fixed), 14);
   for (std::size_t i = 0; i < n; ++i) {
     CHECK(std::fabs(back[i] - words[i]) < std::ldexp(1.0, -14));
   }
   // headroom 拒绝路径：超域值报 kInvalidArgument。
   const double big[1] = {1e18};  // 1e18 * 2^14 超过 2^62
-  auto rej = scl::share::encode(std::span<const double>(big, 1), 14);
+  auto rej = sharea::share::encode(std::span<const double>(big, 1), 14);
   CHECK(rej.is_err());
   CHECK(rej.error().code == SclErrorCode::kInvalidArgument);
 }
@@ -258,7 +258,7 @@ void test_truncation_chain_error() {
   Party p0(Role::kServer, *ch_pair.first, pool0, 0);
   Party p1(Role::kClient, *ch_pair.second, pool1, 1);
   MaterialPool mat0, mat1;
-  const MaterialTypeId mt = scl::share::trunc_material_type(s);
+  const MaterialTypeId mt = sharea::share::trunc_material_type(s);
 
   // 初值：|v| < 2^56（链上 5 次乘 2^s 前的 headroom 域内起点）。
   std::vector<std::uint64_t> v(n);
@@ -291,7 +291,7 @@ void test_truncation_chain_error() {
       mat0.put(std::move(h0));
       mat1.put(std::move(h1));
     }
-    auto [g0, g1] = scl::split_secret<Z64, Plain>(grown.data(), grown.data(), n);
+    auto [g0, g1] = sharea::split_secret<Z64, Plain>(grown.data(), grown.data(), n);
     // 注：mask = x（自掩码拆分：份额 = (x+x, −x) = (2x mod 2^64, −x)，两份
     // 相加 == x 仍成立——split_secret 契约任意 mask 均有效，测试编排合法）。
 
@@ -307,7 +307,7 @@ void test_truncation_chain_error() {
     // 断言：截断 == 明文右移（精确），即链零漂移（截断链误差上界 0）；
     // 漂移断言改在"增长项舍入"上（v>>4 是精确移位，同样零漂移——全链精确）。
     for (std::size_t i = 0; i < n; ++i) {
-      const std::uint64_t expect = scl::share::arith_shift_public(grown[i], s);
+      const std::uint64_t expect = sharea::share::arith_shift_public(grown[i], s);
       CHECK(y[i] == expect);
     }
     // 回读下一层初值：定点域管理（截断后的值再放大 2^s 回工作域——仅测试
@@ -322,14 +322,14 @@ void test_truncation_chain_error() {
 }  // namespace
 
 // ---- 6. AuthLevel tag 编译期存在性（static_assert 群）----
-static_assert(scl::AuthLevel<scl::Plain> && scl::AuthLevel<scl::MacTag> &&
-              scl::AuthLevel<scl::ZkTag>, "AuthLevel tags must satisfy the concept");
-static_assert(!scl::AuthLevel<int>, "int must not be an AuthLevel");
-static_assert(scl::RingT<scl::Z64> && scl::RingT<scl::Z32>, "ring tags must satisfy RingT");
-static_assert(!scl::RingT<int>, "int must not be a ring tag");
-static_assert(std::is_same_v<scl::RingTraits<scl::Z64>::Element, std::uint64_t>,
+static_assert(sharea::AuthLevel<sharea::Plain> && sharea::AuthLevel<sharea::MacTag> &&
+              sharea::AuthLevel<sharea::ZkTag>, "AuthLevel tags must satisfy the concept");
+static_assert(!sharea::AuthLevel<int>, "int must not be an AuthLevel");
+static_assert(sharea::RingT<sharea::Z64> && sharea::RingT<sharea::Z32>, "ring tags must satisfy RingT");
+static_assert(!sharea::RingT<int>, "int must not be a ring tag");
+static_assert(std::is_same_v<sharea::RingTraits<sharea::Z64>::Element, std::uint64_t>,
               "Z64 element type");
-static_assert(scl::RingTraits<scl::Z64>::kBits == 64, "Z64 bits");
+static_assert(sharea::RingTraits<sharea::Z64>::kBits == 64, "Z64 bits");
 
 int main() {
   test_pbt_share_reconstruct();

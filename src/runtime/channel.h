@@ -16,8 +16,8 @@
 // 通道内容与 CT（§4.1）：SimChannel 传输秘密字节，但管道本身不分支于内容
 // （队列入出队仅依赖长度/指针，公开元数据）——runtime 无 CT 函数，
 // 不登记 ct-inventory.md。
-#ifndef SCL_RUNTIME_CHANNEL_H_
-#define SCL_RUNTIME_CHANNEL_H_
+#ifndef SHAREA_RUNTIME_CHANNEL_H_
+#define SHAREA_RUNTIME_CHANNEL_H_
 
 #include <atomic>
 #include <chrono>
@@ -30,7 +30,7 @@
 
 #include "utils/result.h"
 
-namespace scl {
+namespace sharea {
 
 // 通信缓冲（字节序列；成帧/解帧由 Channel 实现负责）。
 using Buffer = std::vector<std::uint8_t>;
@@ -133,6 +133,6 @@ class TcpChannel final : public IChannel {
   std::atomic<std::uint64_t> m_bytes_recv;
 };
 
-}  // namespace scl
+}  // namespace sharea
 
-#endif  // SCL_RUNTIME_CHANNEL_H_
+#endif  // SHAREA_RUNTIME_CHANNEL_H_

@@ -16,10 +16,10 @@
 #include "share/triple.h"
 #include "utils/secure_wipe.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 std::pair<MaterialHandle, MaterialHandle> make_relu_gc_material_pair(
-    scl::crypto::prg::Prg& prg, std::size_t n) {
+    sharea::crypto::prg::Prg& prg, std::size_t n) {
   // gc_words = 2（R_share + r_share）。
   const std::size_t gc_words = kGcMaterialWordsPerElem;
   const std::size_t total = 5 * n + 2 * (n * gc_words);
@@ -128,4 +128,4 @@ std::pair<MaterialHandle, MaterialHandle> make_relu_gc_material_pair(
   return {std::move(h0), std::move(h1)};
 }
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends

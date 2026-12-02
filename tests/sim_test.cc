@@ -33,22 +33,22 @@
 #include "ops/backends/fss/relu_fss.h"
 #include "ops/backends/ot/matmul_ot.h"
 
-using namespace scl;
-using scl::ops::SecureMatMul;
-using scl::ops::SecureReLU;
-using scl::test::sim::SimPair;
+using namespace sharea;
+using sharea::ops::SecureMatMul;
+using sharea::ops::SecureReLU;
+using sharea::test::sim::SimPair;
 
 namespace {
 
 // ---- 静态库 TU 拉入锚（ops_test.cc 同模式：注册表自注册对象所在 TU 无引用
 // 符号会被链接器丢弃——注册表空，NCS 实测踩中）----
 [[maybe_unused]] const volatile bool scl_tu_anchor_matmul_ot = [] {
-  scl::ops::backends::MatMulOtBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::MatMulOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 [[maybe_unused]] const volatile bool scl_tu_anchor_relu_fss = [] {
-  scl::ops::backends::ReluFssBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::ReluFssBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 
 int g_failures = 0;
@@ -62,10 +62,10 @@ int g_failures = 0;
   } while (0)
 
 // 测试 PRG（固定种子；域 "SIMT"）。
-scl::crypto::prg::Prg make_test_prg() {
+sharea::crypto::prg::Prg make_test_prg() {
   const std::uint8_t seed[16] = {0x53, 0x49, 0x4D, 0x54, 0x53, 0x49, 0x4D, 0x54,
                                  0x21, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01};
-  return scl::crypto::prg::Prg(seed).derive_child(0x51B1, 0);
+  return sharea::crypto::prg::Prg(seed).derive_child(0x51B1, 0);
 }
 
 // 明文 fc 层 oracle（int64；域设计无环绕）。
@@ -96,8 +96,8 @@ void test_dealer_trunc_material() {
   SimPair sim(s);
   sim.dealer_put_trunc(1, n, s);
 
-  const scl::MaterialTypeId mt = scl::share::trunc_material_type(s);
-  scl::Shape sh;
+  const sharea::MaterialTypeId mt = sharea::share::trunc_material_type(s);
+  sharea::Shape sh;
   sh.dims[0] = static_cast<std::uint32_t>(n);
   sh.ndim = 1;
   auto h0 = sim.mat0().acquire(mt, sh);
@@ -187,31 +187,31 @@ void test_fc_chain_e2e() {
                            const std::vector<std::uint64_t>& w_u,
                            const std::vector<std::uint64_t>& w_mask,
                            const std::vector<std::int64_t>& bias, bool with_relu,
-                           scl::AdditiveShareZ64Plain&& cur, SecureMatMul& mm,
-                           SecureReLU* relu) -> scl::Result<scl::AdditiveShareZ64Plain> {
-    auto w_s = scl::split_secret<Z64, Plain>(w_u.data(), w_mask.data(), w_u.size());
+                           sharea::AdditiveShareZ64Plain&& cur, SecureMatMul& mm,
+                           SecureReLU* relu) -> sharea::Result<sharea::AdditiveShareZ64Plain> {
+    auto w_s = sharea::split_secret<Z64, Plain>(w_u.data(), w_mask.data(), w_u.size());
     // 本方 W 份额选择：party_id 0 = first、1 = second（双方各持各的份额）。
-    scl::AdditiveShareZ64Plain w_half =
+    sharea::AdditiveShareZ64Plain w_half =
         ctx.party_id() == 0 ? std::move(w_s.first) : std::move(w_s.second);
-    std::vector<scl::InputArg> args;
-    args.push_back(scl::InputArg::from_share(scl::Share(std::move(cur))));
-    args.push_back(scl::InputArg::from_share(scl::Share(std::move(w_half))));
+    std::vector<sharea::InputArg> args;
+    args.push_back(sharea::InputArg::from_share(sharea::Share(std::move(cur))));
+    args.push_back(sharea::InputArg::from_share(sharea::Share(std::move(w_half))));
     auto prod = mm.online(ctx, std::move(args));
     if (prod.is_err()) {
-      return scl::Result<scl::AdditiveShareZ64Plain>::err(prod.error());
+      return sharea::Result<sharea::AdditiveShareZ64Plain>::err(prod.error());
     }
     auto prod_share = prod.value()[0].as_z64_plain();
     if (prod_share.is_err()) {
-      return scl::Result<scl::AdditiveShareZ64Plain>::err(prod_share.error());
+      return sharea::Result<sharea::AdditiveShareZ64Plain>::err(prod_share.error());
     }
     auto trunced =
-        scl::share::trunc_share(prod_share.value(), s, ctx.party(), ctx.pool());
+        sharea::share::trunc_share(prod_share.value(), s, ctx.party(), ctx.pool());
     if (trunced.is_err()) {
-      return scl::Result<scl::AdditiveShareZ64Plain>::err(trunced.error());
+      return sharea::Result<sharea::AdditiveShareZ64Plain>::err(trunced.error());
     }
     // bias 并入（P0 + b、P1 + 0：加法份额化）。
     if (ctx.party_id() == 0) {
-      scl::SecretVec payload(trunced.value().size());
+      sharea::SecretVec payload(trunced.value().size());
       for (std::size_t i = 0; i < payload.size(); ++i) {
         // SCL_WRAPAROUND: 环加法（bias 并入），有意环绕。
         payload[i] = trunced.value()[i];
@@ -225,27 +225,27 @@ void test_fc_chain_e2e() {
       trunced.value().rebind(std::move(payload));
     }
     if (!with_relu) {
-      return scl::Result<scl::AdditiveShareZ64Plain>::ok(std::move(trunced.value()));
+      return sharea::Result<sharea::AdditiveShareZ64Plain>::ok(std::move(trunced.value()));
     }
-    std::vector<scl::InputArg> rargs;
+    std::vector<sharea::InputArg> rargs;
     rargs.push_back(
-        scl::InputArg::from_share(scl::Share(std::move(trunced.value()))));
+        sharea::InputArg::from_share(sharea::Share(std::move(trunced.value()))));
     auto relu_out = relu->online(ctx, std::move(rargs));
     if (relu_out.is_err()) {
-      return scl::Result<scl::AdditiveShareZ64Plain>::err(relu_out.error());
+      return sharea::Result<sharea::AdditiveShareZ64Plain>::err(relu_out.error());
     }
     auto out_share = relu_out.value()[0].as_z64_plain();
     if (out_share.is_err()) {
-      return scl::Result<scl::AdditiveShareZ64Plain>::err(out_share.error());
+      return sharea::Result<sharea::AdditiveShareZ64Plain>::err(out_share.error());
     }
-    return scl::Result<scl::AdditiveShareZ64Plain>::ok(std::move(out_share.value()));
+    return sharea::Result<sharea::AdditiveShareZ64Plain>::ok(std::move(out_share.value()));
   };
 
-  auto x_s = scl::split_secret<Z64, Plain>(x_u.data(), x_mask.data(), x_u.size());
+  auto x_s = sharea::split_secret<Z64, Plain>(x_u.data(), x_mask.data(), x_u.size());
 
   std::vector<Share> logits0, logits1;
   auto chain = [&](PartyCtx& ctx,
-                   scl::AdditiveShareZ64Plain x_half) -> scl::Result<std::vector<Share>> {
+                   sharea::AdditiveShareZ64Plain x_half) -> sharea::Result<std::vector<Share>> {
     SecureMatMul mm1({kBatch, kIn1, kOut1}, "ot");
     SecureReLU relu1(kBatch * kOut1, "fss");
     SecureMatMul mm2({kBatch, kOut1, kOut2}, "ot");
@@ -253,30 +253,30 @@ void test_fc_chain_e2e() {
     SecureMatMul mm3({kBatch, kOut2, kOut3}, "ot");
     if (mm1.meta() == nullptr || mm2.meta() == nullptr || mm3.meta() == nullptr ||
         relu1.meta() == nullptr || relu2.meta() == nullptr) {
-      return scl::Result<std::vector<Share>>::err(
-          {scl::SclErrorCode::kInternal, "sim_test: backend not bound"});
+      return sharea::Result<std::vector<Share>>::err(
+          {sharea::SclErrorCode::kInternal, "sim_test: backend not bound"});
     }
     auto h1 = fc_one_layer(ctx, kOut1, w1_u, w1_m, b1, true, std::move(x_half),
                            mm1, &relu1);
     if (h1.is_err()) {
-      return scl::Result<std::vector<Share>>::err(h1.error());
+      return sharea::Result<std::vector<Share>>::err(h1.error());
     }
     auto h2 = fc_one_layer(ctx, kOut2, w2_u, w2_m, b2, true,
                            std::move(h1.value()), mm2, &relu2);
     if (h2.is_err()) {
-      return scl::Result<std::vector<Share>>::err(h2.error());
+      return sharea::Result<std::vector<Share>>::err(h2.error());
     }
     SecureReLU unused(1, "fss");  // 末层无 ReLU（with_relu=false 不消费）
     auto h3 = fc_one_layer(ctx, kOut3, w3_u, w3_m, b3, false,
                            std::move(h2.value()), mm3, &unused);
     if (h3.is_err()) {
-      return scl::Result<std::vector<Share>>::err(h3.error());
+      return sharea::Result<std::vector<Share>>::err(h3.error());
     }
     std::vector<Share> out;
-    out.push_back(scl::Share(std::move(h3.value())));
-    return scl::Result<std::vector<Share>>::ok(std::move(out));
+    out.push_back(sharea::Share(std::move(h3.value())));
+    return sharea::Result<std::vector<Share>>::ok(std::move(out));
   };
-  scl::test::sim::run_pair_collect(
+  sharea::test::sim::run_pair_collect(
       &logits0, &logits1, sim.ctx0(), sim.ctx1(),
       [&](PartyCtx& ctx) { return chain(ctx, std::move(x_s.first)); },
       [&](PartyCtx& ctx) { return chain(ctx, std::move(x_s.second)); });

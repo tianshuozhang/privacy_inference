@@ -14,8 +14,8 @@
 //   余量建议；任务边界注记：乘法协议误差 M2 kernel 时补入模型）。
 //
 // 依赖方向（§5.1）：share 层——不 include crypto/*（check-deps 规则 2）。
-#ifndef SCL_SHARE_QUANTIZE_H_
-#define SCL_SHARE_QUANTIZE_H_
+#ifndef SHAREA_SHARE_QUANTIZE_H_
+#define SHAREA_SHARE_QUANTIZE_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -24,7 +24,7 @@
 
 #include "utils/result.h"
 
-namespace scl::share {
+namespace sharea::share {
 
 // 默认定点小数位（development-plan.md §2.1：s 默认 14 可配）。
 inline constexpr unsigned kDefaultScale = 14;
@@ -55,6 +55,6 @@ inline constexpr std::int64_t kMinFixedPoint = -kMaxFixedPoint;
 // 返回建议额外保留位（0 = 无额外需求——截断在域内精确）。
 unsigned required_headroom(unsigned layers, unsigned s = kDefaultScale);
 
-}  // namespace scl::share
+}  // namespace sharea::share
 
-#endif  // SCL_SHARE_QUANTIZE_H_
+#endif  // SHAREA_SHARE_QUANTIZE_H_

@@ -4,16 +4,16 @@
 
 #include <utility>
 
-namespace scl::ops {
+namespace sharea::ops {
 
 SecureEmbedding::SecureEmbedding(std::uint32_t rows, std::uint32_t cols,
                                  const char* backend_name) noexcept
     : m_rows(rows), m_cols(cols) {
-  const BackendMeta* meta = scl::lookup("embedding", backend_name);
+  const BackendMeta* meta = sharea::lookup("embedding", backend_name);
   if (meta == nullptr) {
     return;
   }
-  auto mk = scl::make_kernel(*meta);
+  auto mk = sharea::make_kernel(*meta);
   if (mk.is_err()) {
     return;
   }
@@ -64,4 +64,4 @@ Result<std::vector<Share>> SecureEmbedding::online(PartyCtx& ctx,
   return m_kernel->online(ctx, args.data(), args.size());
 }
 
-}  // namespace scl::ops
+}  // namespace sharea::ops

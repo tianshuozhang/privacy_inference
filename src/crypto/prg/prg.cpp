@@ -18,7 +18,7 @@
 #include "crypto/prg/aes_neon_impl.h"
 #endif
 
-namespace scl::crypto::prg {
+namespace sharea::crypto::prg {
 
 namespace {
 
@@ -207,4 +207,4 @@ Prg Prg::derive_child(std::uint32_t domain, std::uint64_t index) const noexcept 
   return Prg(std::move(child_seed), std::move(child_counter), m_ctr);
 }
 
-}  // namespace scl::crypto::prg
+}  // namespace sharea::crypto::prg

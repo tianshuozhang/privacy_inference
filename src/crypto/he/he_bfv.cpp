@@ -16,7 +16,7 @@
 
 #include "crypto/prg/prg.h"
 
-namespace scl::crypto::he {
+namespace sharea::crypto::he {
 
 namespace {
 
@@ -403,4 +403,4 @@ Result<std::vector<std::uint64_t>> HeContext::decrypt_row(
   }
 }
 
-}  // namespace scl::crypto::he
+}  // namespace sharea::crypto::he

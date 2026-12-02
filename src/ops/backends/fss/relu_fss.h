@@ -59,8 +59,8 @@
 //    分类决策见 share/triple.h 头注。
 // 2. 严格 RTT 轮数 = 2（w 帧 + Beaver 帧）；"1 轮"按 online 阶段口径。
 // 3. 无截断（d 是指示位）。
-#ifndef SCL_OPS_BACKENDS_FSS_RELU_FSS_H_
-#define SCL_OPS_BACKENDS_FSS_RELU_FSS_H_
+#ifndef SHAREA_OPS_BACKENDS_FSS_RELU_FSS_H_
+#define SHAREA_OPS_BACKENDS_FSS_RELU_FSS_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -70,7 +70,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 // ReluFssBackend：("relu", "fss") 后端（DCF + Beaver 组合，协议见上）。
 class ReluFssBackend final : public IBackendKernel {
@@ -98,6 +98,6 @@ class ReluFssBackend final : public IBackendKernel {
   unsigned m_scale = 0;
 };
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
-#endif  // SCL_OPS_BACKENDS_FSS_RELU_FSS_H_
+#endif  // SHAREA_OPS_BACKENDS_FSS_RELU_FSS_H_

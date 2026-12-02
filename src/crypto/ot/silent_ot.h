@@ -102,8 +102,8 @@
 //
 // CT 标注（§4.1）：掩码路径（payload 对构造、e 选择、transfer、open、
 // flip 导出）为 SCL_CT 函数（ct-inventory 登记）。
-#ifndef SCL_CRYPTO_OT_SILENT_OT_H_
-#define SCL_CRYPTO_OT_SILENT_OT_H_
+#ifndef SHAREA_CRYPTO_OT_SILENT_OT_H_
+#define SHAREA_CRYPTO_OT_SILENT_OT_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -113,7 +113,7 @@
 #include "utils/result.h"
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::ot {
+namespace sharea::crypto::ot {
 
 // κ = base 行数 = 列宽（与 IKNP 同族参数）。
 inline constexpr std::size_t kSilentKappa = 128;
@@ -177,9 +177,9 @@ class SilentOtSender {
  private:
   std::size_t m_num_ot = 0;
   std::size_t m_mprime = 0;
-  scl::SecretVec m_s;     // s ∈ {0,1}^κ（16B）
-  scl::SecretVec m_qbase;  // Q_base（κ 行 × 16B）
-  scl::SecretVec m_chi;   // χ（m' 字节 0/1）
+  sharea::SecretVec m_s;     // s ∈ {0,1}^κ（16B）
+  sharea::SecretVec m_qbase;  // Q_base（κ 行 × 16B）
+  sharea::SecretVec m_chi;   // χ（m' 字节 0/1）
   std::vector<NpReceiver> m_np_base;
   bool m_have_q = false;
 };
@@ -225,12 +225,12 @@ class SilentOtReceiver {
  private:
   std::size_t m_num_ot = 0;
   std::size_t m_mprime = 0;
-  scl::SecretVec m_seed;    // σ ∈ {0,1}^128（T_base 种子）
-  scl::SecretVec m_tbase;   // T_base（κ 行 × 16B，行存储）
-  scl::SecretVec m_rbase;   // r_base ∈ {0,1}^κ（16B，LSB-first）
-  scl::SecretVec m_t;       // T 全 m' 行（A·T_base 线性展开，行存储 16B/行）
-  scl::SecretVec m_r;       // r ∈ {0,1}^{m'}（A·r_base，LSB-first ceil(m'/8)B）
-  scl::SecretVec m_chi;     // χ 副本
+  sharea::SecretVec m_seed;    // σ ∈ {0,1}^128（T_base 种子）
+  sharea::SecretVec m_tbase;   // T_base（κ 行 × 16B，行存储）
+  sharea::SecretVec m_rbase;   // r_base ∈ {0,1}^κ（16B，LSB-first）
+  sharea::SecretVec m_t;       // T 全 m' 行（A·T_base 线性展开，行存储 16B/行）
+  sharea::SecretVec m_r;       // r ∈ {0,1}^{m'}（A·r_base，LSB-first ceil(m'/8)B）
+  sharea::SecretVec m_chi;     // χ 副本
   std::vector<NpSender> m_np_base;
 };
 
@@ -246,6 +246,6 @@ class SilentOtReceiver {
 [[nodiscard]] Status silent_ot_joint_correlate(std::size_t num_ot, std::uint8_t* x_frame,
                                                std::uint8_t* r_out, std::uint8_t* pads_out);
 
-}  // namespace scl::crypto::ot
+}  // namespace sharea::crypto::ot
 
-#endif  // SCL_CRYPTO_OT_SILENT_OT_H_
+#endif  // SHAREA_CRYPTO_OT_SILENT_OT_H_

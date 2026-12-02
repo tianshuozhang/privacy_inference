@@ -39,8 +39,8 @@
 //
 // 依赖：M1 triple 版零 crypto 直依赖（include 只 share/registry/runtime）；
 // M2 版（IKNP triple source）才 include crypto/ot。
-#ifndef SCL_OPS_BACKENDS_OT_MATMUL_OT_H_
-#define SCL_OPS_BACKENDS_OT_MATMUL_OT_H_
+#ifndef SHAREA_OPS_BACKENDS_OT_MATMUL_OT_H_
+#define SHAREA_OPS_BACKENDS_OT_MATMUL_OT_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -50,7 +50,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 // MatMulOtBackend：("matmul", "ot") 后端（Beaver triple M1 版）。
 //
@@ -87,6 +87,6 @@ class MatMulOtBackend final : public IBackendKernel {
   unsigned m_scale = 0;  // 定点 s（ctx.scale 记录；本协议无缩放语义，透传）
 };
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
-#endif  // SCL_OPS_BACKENDS_OT_MATMUL_OT_H_
+#endif  // SHAREA_OPS_BACKENDS_OT_MATMUL_OT_H_

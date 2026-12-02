@@ -27,8 +27,8 @@
 #include "crypto/prg/prg.h"
 #include "utils/result.h"
 
-using namespace scl::crypto::he;
-using scl::Status;
+using namespace sharea::crypto::he;
+using sharea::Status;
 
 namespace {
 
@@ -43,14 +43,14 @@ int g_failures = 0;
   } while (0)
 
 // 测试 PRG（固定种子；域区分各用例——掩码种子用）。
-scl::crypto::prg::Prg make_test_prg(unsigned domain) {
+sharea::crypto::prg::Prg make_test_prg(unsigned domain) {
   const std::uint8_t seed[16] = {0x48, 0x45, 0x54, 0x45, 0x53, 0x54, 0x21, 0x21,
                                  0x00, 0x00, 0x00, 0x00,
                                  static_cast<std::uint8_t>(domain), 0x00, 0x00, 0x00};
-  return scl::crypto::prg::Prg(seed).derive_child(domain, 0);
+  return sharea::crypto::prg::Prg(seed).derive_child(domain, 0);
 }
 
-void make_seed(scl::crypto::prg::Prg& prg, std::uint8_t out[16]) {
+void make_seed(sharea::crypto::prg::Prg& prg, std::uint8_t out[16]) {
   std::uint64_t w[2];
   prg.fill(w, 2);
   std::memcpy(out, w, 16);

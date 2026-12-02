@@ -21,8 +21,8 @@
 // 存储注记：一个 BooleanShare 承载 n 个 bit 份额（n = 对应环元素数 ×64 或
 // 独立 bit 向量长度）。位级份额以 uint64_t 槽承载（LSB 有效，高 63 位零——
 // XOR/AND 运算在 uint64_t 上逐位进行但语义只取 LSB）。
-#ifndef SCL_SHARE_BOOLEAN_H_
-#define SCL_SHARE_BOOLEAN_H_
+#ifndef SHAREA_SHARE_BOOLEAN_H_
+#define SHAREA_SHARE_BOOLEAN_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -32,7 +32,7 @@
 #include "utils/result.h"
 #include "utils/secure_wipe.h"
 
-namespace scl {
+namespace sharea {
 
 // Z_{2} 环 tag（BooleanShare 的环——bit 域）。
 struct Bit {};
@@ -136,6 +136,6 @@ std::pair<BooleanShare<A>, BooleanShare<A>> split_bit_secret(
   return {std::move(sa), std::move(sb)};
 }
 
-}  // namespace scl
+}  // namespace sharea
 
-#endif  // SCL_SHARE_BOOLEAN_H_
+#endif  // SHAREA_SHARE_BOOLEAN_H_

@@ -4,14 +4,14 @@
 // ARM Cryptography Extensions 必有，coding-standard §7.2；x86 上本头不编译）。
 // 对拍入口 aes128_encrypt_block_neon 暴露给 tests/prg_test.cc 做 ref vs NEON
 // 逐块对拍（同一密钥/计数器输出必须 bit 一致）。
-#ifndef SCL_CRYPTO_PRG_AES_NEON_IMPL_H_
-#define SCL_CRYPTO_PRG_AES_NEON_IMPL_H_
+#ifndef SHAREA_CRYPTO_PRG_AES_NEON_IMPL_H_
+#define SHAREA_CRYPTO_PRG_AES_NEON_IMPL_H_
 
 #include <cstdint>
 
 #include "crypto/prg/aes_ref.h"  // SCL_CT_ANNOTATE 宏与 AES 常量
 
-namespace scl::crypto::prg {
+namespace sharea::crypto::prg {
 
 /// SCL_CT: AES-128 单块加密（ARM Cryptography Extensions：vaeseq_u8/vaesmcq_u8）。
 /// CT 完整验证对象（ct-grind/dudect 用例针对本路径；docs/ct-inventory.md 已登记）。
@@ -28,6 +28,6 @@ SCL_CT_ANNOTATE
 void aes128_ctr_xor_neon(const Aes128RoundKeys& rk, const std::uint8_t counter[kAesBlockSize],
                          std::uint64_t n_blocks, std::uint8_t* io) noexcept;
 
-}  // namespace scl::crypto::prg
+}  // namespace sharea::crypto::prg
 
-#endif  // SCL_CRYPTO_PRG_AES_NEON_IMPL_H_
+#endif  // SHAREA_CRYPTO_PRG_AES_NEON_IMPL_H_

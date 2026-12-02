@@ -9,8 +9,8 @@
 // - Status = Result<void>：无值场景；
 // - SclError{SclErrorCode, msg}：错误码分类；消息只含类别 + 公开上下文
 //   （§4.8：禁止 echo 秘密相关字段/内存地址）。
-#ifndef SCL_UTILS_RESULT_H_
-#define SCL_UTILS_RESULT_H_
+#ifndef SHAREA_UTILS_RESULT_H_
+#define SHAREA_UTILS_RESULT_H_
 
 #include <cassert>
 #include <cstdint>
@@ -19,7 +19,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace scl {
+namespace sharea {
 
 // 错误类别枚举（供上层分支；消息不承载分支信息）。
 // 命名遵循规范 §2.1：enum class + kPascalCase 值。
@@ -48,7 +48,7 @@ struct SclError {
 //   故析构无需安全擦除。
 template <typename T>
 class [[nodiscard]] Result {
-  static_assert(!std::is_void_v<T>, "use scl::Status for the void case");
+  static_assert(!std::is_void_v<T>, "use sharea::Status for the void case");
 
 public:
   static Result ok(T&& v) { return Result(kOkTag{}, std::move(v)); }
@@ -225,7 +225,7 @@ inline ErrorForwarder forward_err(SclError&& e) noexcept {
 
 }  // namespace scl_try_detail
 
-}  // namespace scl
+}  // namespace sharea
 
 // ---- 解包宏（coding-standard.md §5.1）----
 //
@@ -236,7 +236,7 @@ inline ErrorForwarder forward_err(SclError&& e) noexcept {
 //   err 态：提前 return err（转发到所在函数的返回类型，见 ErrorForwarder）。
 //
 // 用法：
-//   scl::Status MatMulOt::online(...) {
+//   sharea::Status MatMulOt::online(...) {
 //     SCL_TRY(auto x, check_input_shape(in, m_shape));  // 失败 -> return err
 //     ...
 //   }
@@ -245,7 +245,7 @@ inline ErrorForwarder forward_err(SclError&& e) noexcept {
 #define SCL_TRY(decl, expr)                                                   \
   auto scl_try_result_ = (expr);                                              \
   if (scl_try_result_.is_err()) {                                             \
-    return ::scl::scl_try_detail::forward_err(scl_try_result_.error());      \
+    return ::sharea::scl_try_detail::forward_err(scl_try_result_.error());      \
   }                                                                           \
   decl = std::move(scl_try_result_).value()
 
@@ -254,7 +254,7 @@ inline ErrorForwarder forward_err(SclError&& e) noexcept {
 // 值解包一律用 SCL_TRY(decl, expr)。
 #define SCL_UNWRAP(expr)                                                    \
   if (auto scl_unwrap_result_ = (expr); scl_unwrap_result_.is_err()) {     \
-    return ::scl::scl_try_detail::forward_err(scl_unwrap_result_.error()); \
+    return ::sharea::scl_try_detail::forward_err(scl_unwrap_result_.error()); \
   }
 
-#endif  // SCL_UTILS_RESULT_H_
+#endif  // SHAREA_UTILS_RESULT_H_

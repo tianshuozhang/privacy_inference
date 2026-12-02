@@ -14,7 +14,7 @@
 //
 // 接入契约（每个 ops/backends/<proto>/ kernel 后端）：
 //   class XxxBackend final : public IBackendKernel {
-//     scl::ops::VerifySession m_verify;          // 成员
+//     sharea::ops::VerifySession m_verify;          // 成员
 //   ...
 //   online() 开头：Status vb = m_verify.begin_online(ctx); 错误透传；
 //          结尾：Status vf = m_verify.finish_online(ctx); 错误透传；
@@ -22,12 +22,12 @@
 //
 // 依赖方向（§5.1）：ops 层 include registry/utils（PartyCtx 前置声明——
 // runtime 头不引入，本头零上层依赖零 crypto；调用方 TU 已含 party_ctx.h）。
-#ifndef SCL_OPS_VERIFY_SESSION_H_
-#define SCL_OPS_VERIFY_SESSION_H_
+#ifndef SHAREA_OPS_VERIFY_SESSION_H_
+#define SHAREA_OPS_VERIFY_SESSION_H_
 
 #include "utils/result.h"
 
-namespace scl {
+namespace sharea {
 
 class PartyCtx;  // 前置声明（runtime/party_ctx.h；调用方 TU 已可见）
 
@@ -63,6 +63,6 @@ class VerifySession {
 
 }  // namespace ops
 
-}  // namespace scl
+}  // namespace sharea
 
-#endif  // SCL_OPS_VERIFY_SESSION_H_
+#endif  // SHAREA_OPS_VERIFY_SESSION_H_

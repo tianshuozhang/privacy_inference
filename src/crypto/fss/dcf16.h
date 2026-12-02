@@ -3,8 +3,8 @@
 // 与 dcf.h 同构造的 16-bit 域版本（任务书 B-3：MP-SPDZ 交叉对拍降级为
 // 16-bit 全遍历 65536 点验证核心属性——全遍历是比随机抽样更强的对拍口径）。
 // 构造/布局/CT 注记与 dcf.h 完全一致（kDcf16Bits = 16 层）；实现见 dcf16.cpp。
-#ifndef SCL_CRYPTO_FSS_DCF16_H_
-#define SCL_CRYPTO_FSS_DCF16_H_
+#ifndef SHAREA_CRYPTO_FSS_DCF16_H_
+#define SHAREA_CRYPTO_FSS_DCF16_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -14,7 +14,7 @@
 #include "utils/result.h"
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::fss {
+namespace sharea::crypto::fss {
 
 inline constexpr std::size_t kDcf16Bits = 16;
 inline constexpr std::size_t kDcf16LayerWords = kDcfLayerWords;
@@ -28,7 +28,7 @@ inline constexpr std::size_t dcf16_key_words() noexcept {
 using Dcf16Key = DcfKey;
 
 [[nodiscard]] Status dcf16_gen(std::uint16_t alpha, std::uint64_t delta,
-                               scl::crypto::prg::Prg& prg, Dcf16Key* key0,
+                               sharea::crypto::prg::Prg& prg, Dcf16Key* key0,
                                Dcf16Key* key1);
 
 /// SCL_CT: DCF16 Eval（16-bit 域；coding-standard §4.1：fss eval 全系 CT）。
@@ -37,6 +37,6 @@ using Dcf16Key = DcfKey;
 SCL_CT_ANNOTATE
 std::uint64_t dcf16_eval(const Dcf16Key& key, std::uint16_t x) noexcept;
 
-}  // namespace scl::crypto::fss
+}  // namespace sharea::crypto::fss
 
-#endif  // SCL_CRYPTO_FSS_DCF16_H_
+#endif  // SHAREA_CRYPTO_FSS_DCF16_H_

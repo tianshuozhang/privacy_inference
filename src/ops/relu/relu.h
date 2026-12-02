@@ -14,8 +14,8 @@
 //
 // M1 fss 后端语义（Pika 路线的 DCF 组合，ops/backends/fss/relu_fss.h 注记）：
 //   y = x·[x ≥ 0]（定点域）——DReLU 指示与 x 的乘积，1 轮在线。
-#ifndef SCL_OPS_RELU_RELU_H_
-#define SCL_OPS_RELU_RELU_H_
+#ifndef SHAREA_OPS_RELU_RELU_H_
+#define SHAREA_OPS_RELU_RELU_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -27,7 +27,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops {
+namespace sharea::ops {
 
 // SecureReLU：ReLU 算子的用户 API 壳（构造/生命周期语义同 SecureMatMul）。
 class SecureReLU {
@@ -55,6 +55,6 @@ class SecureReLU {
   std::unique_ptr<IBackendKernel> m_kernel;
 };
 
-}  // namespace scl::ops
+}  // namespace sharea::ops
 
-#endif  // SCL_OPS_RELU_RELU_H_
+#endif  // SHAREA_OPS_RELU_RELU_H_

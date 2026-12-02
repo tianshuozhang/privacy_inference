@@ -13,8 +13,8 @@
 //
 // 后端分发（§7.2）：构造时**一次决策**（查编译目标宏），fill 经函数指针
 // 走 aes_ref 或 NEON 后端；不在循环内判断。
-#ifndef SCL_CRYPTO_PRG_PRG_H_
-#define SCL_CRYPTO_PRG_PRG_H_
+#ifndef SHAREA_CRYPTO_PRG_PRG_H_
+#define SHAREA_CRYPTO_PRG_PRG_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -22,7 +22,7 @@
 #include "crypto/prg/aes_ref.h"  // SCL_CT_ANNOTATE 宏在此定义
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::prg {
+namespace sharea::crypto::prg {
 
 // ---- 秘密类型标记（coding-standard §4.5：SecretSpan 类型系统）----
 // Prg 输出是秘密数据（协议随机性），span 别名供 CT 规则按类型识别。
@@ -98,6 +98,6 @@ private:
   CtrXorFn m_ctr;
 };
 
-}  // namespace scl::crypto::prg
+}  // namespace sharea::crypto::prg
 
-#endif  // SCL_CRYPTO_PRG_PRG_H_
+#endif  // SHAREA_CRYPTO_PRG_PRG_H_

@@ -16,7 +16,7 @@
 #include <chrono>
 #include <cstring>
 
-namespace scl {
+namespace sharea {
 
 namespace {
 
@@ -149,6 +149,6 @@ std::uint64_t TcpChannel::bytes_recv() const {
   return m_bytes_recv.load(std::memory_order_relaxed);
 }
 
-}  // namespace scl
+}  // namespace sharea
 
 #endif  // !_WIN32

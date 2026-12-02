@@ -22,7 +22,7 @@
 #endif
 #endif
 
-namespace scl {
+namespace sharea {
 
 void secure_zero(void* p, std::size_t n) noexcept {
   if (p == nullptr || n == 0) {
@@ -50,4 +50,4 @@ void secure_zero(void* p, std::size_t n) noexcept {
 #endif
 }
 
-}  // namespace scl
+}  // namespace sharea

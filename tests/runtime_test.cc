@@ -48,9 +48,9 @@ int g_failures = 0;
 // 1000 轮、变长（确定性伪随机长度——线性同余，长度是公开测试参数，
 // 无秘密；不用 rand()（§4.3 禁令覆盖 src/，测试用确定性 LCU 即可复现）。
 void test_sim_channel_bytes_accounting() {
-  auto pair = scl::make_sim_channel_pair();
-  scl::SimChannel& a = *pair.first;
-  scl::SimChannel& b = *pair.second;
+  auto pair = sharea::make_sim_channel_pair();
+  sharea::SimChannel& a = *pair.first;
+  sharea::SimChannel& b = *pair.second;
 
   std::uint64_t total_a_sent = 0;
   std::uint64_t total_b_sent = 0;
@@ -58,14 +58,14 @@ void test_sim_channel_bytes_accounting() {
   for (int round = 0; round < 1000; ++round) {
     lcu = lcu * 1664525u + 1013904223u;                       // SCL_WRAPAROUND: 测试参数 LCU
     const std::size_t len = (lcu >> 16) % 257;                // 0..256 变长
-    scl::Buffer payload(len);
+    sharea::Buffer payload(len);
     for (std::size_t i = 0; i < len; ++i) {
       payload[i] = static_cast<std::uint8_t>((lcu + i) & 0xff);
     }
     // a -> b
     a.send(payload);
     total_a_sent += len;
-    scl::Buffer got = b.recv().value();
+    sharea::Buffer got = b.recv().value();
     CHECK(got.size() == payload.size());
     CHECK(std::memcmp(got.data(), payload.data(), len) == 0);
     CHECK(b.bytes_recv() == total_a_sent);  // PBT 属性：计数精确
@@ -73,7 +73,7 @@ void test_sim_channel_bytes_accounting() {
     // b -> a
     b.send(payload);
     total_b_sent += len;
-    scl::Buffer got2 = a.recv().value();
+    sharea::Buffer got2 = a.recv().value();
     CHECK(got2.size() == payload.size());
     CHECK(a.bytes_recv() == total_b_sent);
   }
@@ -89,15 +89,15 @@ void test_sim_channel_bytes_accounting() {
 
 // 多轮双向交错 + FIFO 顺序（无 sleep 依赖：单线程逐条收发，顺序天然确定）。
 void test_sim_channel_fifo_order() {
-  auto pair = scl::make_sim_channel_pair();
-  scl::SimChannel& a = *pair.first;
-  scl::SimChannel& b = *pair.second;
+  auto pair = sharea::make_sim_channel_pair();
+  sharea::SimChannel& a = *pair.first;
+  sharea::SimChannel& b = *pair.second;
   for (int i = 0; i < 16; ++i) {
-    scl::Buffer frame{static_cast<std::uint8_t>(i)};
+    sharea::Buffer frame{static_cast<std::uint8_t>(i)};
     a.send(frame);
   }
   for (int i = 0; i < 16; ++i) {
-    scl::Buffer got = b.recv().value();
+    sharea::Buffer got = b.recv().value();
     CHECK(got.size() == 1);
     CHECK(got[0] == static_cast<std::uint8_t>(i));  // FIFO
   }
@@ -106,16 +106,16 @@ void test_sim_channel_fifo_order() {
 
 // 跨线程阻塞 recv（仿真器形态：两端独立线程互通）。
 struct RecvThreadArg {
-  scl::SimChannel* ch;
+  sharea::SimChannel* ch;
   std::uint64_t expect_sum = 0;
   std::uint64_t got_sum = 0;
   int frames = 0;
 };
 
 void test_sim_channel_cross_thread() {
-  auto pair = scl::make_sim_channel_pair();
-  scl::SimChannel& a = *pair.first;
-  scl::SimChannel& b = *pair.second;
+  auto pair = sharea::make_sim_channel_pair();
+  sharea::SimChannel& a = *pair.first;
+  sharea::SimChannel& b = *pair.second;
 
   // b 端在另一线程 recv（阻塞语义：send 前 recv 已阻塞等待）。
   RecvThreadArg arg;
@@ -126,7 +126,7 @@ void test_sim_channel_cross_thread() {
   }
   std::thread receiver([&arg] {
     for (int i = 0; i < arg.frames; ++i) {
-      scl::Buffer f = arg.ch->recv().value();
+      sharea::Buffer f = arg.ch->recv().value();
       // 帧内容 = 7 字节 i（uint8 环和：测试校验和，公开值）
       std::uint64_t s = 0;
       for (std::uint8_t v : f) {
@@ -136,7 +136,7 @@ void test_sim_channel_cross_thread() {
     }
   });
   for (int i = 0; i < arg.frames; ++i) {
-    scl::Buffer f(7, static_cast<std::uint8_t>(i));
+    sharea::Buffer f(7, static_cast<std::uint8_t>(i));
     a.send(f);
   }
   receiver.join();
@@ -147,26 +147,26 @@ void test_sim_channel_cross_thread() {
 // ---- 2. MaterialPool ----
 
 void test_material_pool() {
-  scl::MaterialPool pool;
+  sharea::MaterialPool pool;
 
   // 物料类型 id：经注册入口（registry 机制，M1-6.1-2）。
-  scl::Result<scl::MaterialTypeId> tid =
-      scl::register_material_type_checked("runtime_test.triple");
+  sharea::Result<sharea::MaterialTypeId> tid =
+      sharea::register_material_type_checked("runtime_test.triple");
   CHECK(tid.is_ok());
-  const scl::MaterialTypeId type = tid.value();
+  const sharea::MaterialTypeId type = tid.value();
 
-  scl::Shape shape;
+  sharea::Shape shape;
   shape.ndim = 1;
   shape.dims[0] = 4;
 
   // 空池 acquire：短缺错误路径。
-  scl::Result<scl::MaterialHandle> miss = pool.acquire(type, shape);
+  sharea::Result<sharea::MaterialHandle> miss = pool.acquire(type, shape);
   CHECK(miss.is_err());
-  CHECK(miss.error().code == scl::SclErrorCode::kMaterialShortage);
+  CHECK(miss.error().code == sharea::SclErrorCode::kMaterialShortage);
 
   // put 两份 + FIFO 出池。
   for (int i = 0; i < 2; ++i) {
-    scl::MaterialHandle h;
+    sharea::MaterialHandle h;
     h.type = type;
     h.shape = shape;
     h.data.resize(4);
@@ -178,29 +178,29 @@ void test_material_pool() {
   }
   CHECK(pool.stock(type, shape) == 2);
 
-  scl::Result<scl::MaterialHandle> r0 = pool.acquire(type, shape);
+  sharea::Result<sharea::MaterialHandle> r0 = pool.acquire(type, shape);
   CHECK(r0.is_ok());
   CHECK(r0.value().data[0] == 0);  // FIFO：第一份先出
-  scl::Result<scl::MaterialHandle> r1 = pool.acquire(type, shape);
+  sharea::Result<sharea::MaterialHandle> r1 = pool.acquire(type, shape);
   CHECK(r1.is_ok());
   CHECK(r1.value().data[0] == 10);
   CHECK(pool.stock(type, shape) == 0);
 
   // 再次短缺。
-  scl::Result<scl::MaterialHandle> miss2 = pool.acquire(type, shape);
+  sharea::Result<sharea::MaterialHandle> miss2 = pool.acquire(type, shape);
   CHECK(miss2.is_err());
-  CHECK(miss2.error().code == scl::SclErrorCode::kMaterialShortage);
+  CHECK(miss2.error().code == sharea::SclErrorCode::kMaterialShortage);
 
   // shape 匹配：不同 shape 不互通。
-  scl::Shape other;
+  sharea::Shape other;
   other.ndim = 1;
   other.dims[0] = 8;
-  scl::MaterialHandle h2;
+  sharea::MaterialHandle h2;
   h2.type = type;
   h2.shape = other;
   h2.data.resize(8);
   pool.put(std::move(h2));
-  scl::Result<scl::MaterialHandle> wrong = pool.acquire(type, shape);
+  sharea::Result<sharea::MaterialHandle> wrong = pool.acquire(type, shape);
   CHECK(wrong.is_err());  // shape 不匹配 = 短缺
   CHECK(pool.stock(type, other) == 1);
 }
@@ -209,9 +209,9 @@ void test_material_pool() {
 
 // 假 generator（counter 语义，非真协议）：产物 word[j] = seed_sum + j（Prg
 // 只作占位（消费 1 字以证明 Prg 通道可用），可复现校验经 counter 值）。
-scl::MaterialHandle counter_generator(scl::crypto::prg::Prg& prg,
-                                      const scl::Shape& shape) {
-  scl::MaterialHandle h;
+sharea::MaterialHandle counter_generator(sharea::crypto::prg::Prg& prg,
+                                      const sharea::Shape& shape) {
+  sharea::MaterialHandle h;
   h.shape = shape;  // generator 负责回填 shape；type 由 source 语义回填
   const std::size_t n = shape.num_elements();
   h.data.resize(n);
@@ -224,21 +224,21 @@ scl::MaterialHandle counter_generator(scl::crypto::prg::Prg& prg,
 }
 
 void test_local_material_source() {
-  scl::LocalMaterialSource src;
+  sharea::LocalMaterialSource src;
 
-  scl::Result<scl::MaterialTypeId> tid =
-      scl::register_material_type_checked("runtime_test.counter");
+  sharea::Result<sharea::MaterialTypeId> tid =
+      sharea::register_material_type_checked("runtime_test.counter");
   CHECK(tid.is_ok());
-  const scl::MaterialTypeId type = tid.value();
+  const sharea::MaterialTypeId type = tid.value();
 
   // 未注册 type：kUnsupported。
-  scl::Shape shape;
+  sharea::Shape shape;
   shape.ndim = 2;
   shape.dims[0] = 2;
   shape.dims[1] = 3;
-  scl::Result<scl::MaterialHandle> miss = src.acquire(type, shape);
+  sharea::Result<sharea::MaterialHandle> miss = src.acquire(type, shape);
   CHECK(miss.is_err());
-  CHECK(miss.error().code == scl::SclErrorCode::kUnsupported);
+  CHECK(miss.error().code == sharea::SclErrorCode::kUnsupported);
 
   // 重复注册：错误路径。
   CHECK(src.register_generator(type, counter_generator).is_ok());
@@ -246,7 +246,7 @@ void test_local_material_source() {
 
   // acquire 得到 generator 产物：验证非零 + 元素个数 + data[j]-data[0]==j
   // （噪声偏移相同——同一 Prg 流首次 fill 后产物结构可校验）。
-  scl::Result<scl::MaterialHandle> r = src.acquire(type, shape);
+  sharea::Result<sharea::MaterialHandle> r = src.acquire(type, shape);
   CHECK(r.is_ok());
   CHECK(r.value().type == type);  // generator 未设 type——回填由调用方约定
   CHECK(r.value().data.size() == 6);
@@ -256,7 +256,7 @@ void test_local_material_source() {
   }
 
   // 两次 acquire 随机流不重叠：产物噪声不同（derive_child 分片）。
-  scl::Result<scl::MaterialHandle> r2 = src.acquire(type, shape);
+  sharea::Result<sharea::MaterialHandle> r2 = src.acquire(type, shape);
   CHECK(r2.is_ok());
   CHECK(r2.value().data[0] != r.value().data[0]);  // 不同派生流
 }
@@ -270,7 +270,7 @@ struct SumCtx {
 };
 
 void sum_task(void* vctx, std::size_t begin, std::size_t end,
-              scl::crypto::prg::Prg& /*worker_prg*/) {
+              sharea::crypto::prg::Prg& /*worker_prg*/) {
   auto* ctx = static_cast<SumCtx*>(vctx);
   for (std::size_t i = begin; i < end; ++i) {
     ctx->out[i] = i + 1;  // 块间不相邻写：par_for 分块保证块不相交
@@ -284,7 +284,7 @@ void test_par_for_sum() {
     ctx.expect += i + 1;
   }
   {
-    scl::ThreadPool pool(4);
+    sharea::ThreadPool pool(4);
     CHECK(pool.num_threads() == 4);
     pool.par_for(1000, sum_task, &ctx);
   }
@@ -301,7 +301,7 @@ void test_par_for_sum() {
     ctx.expect += i + 1;
   }
   {
-    scl::ThreadPool pool(8);
+    sharea::ThreadPool pool(8);
     pool.par_for(1001, sum_task, &ctx);
   }
   got = 0;
@@ -312,14 +312,14 @@ void test_par_for_sum() {
 
   // n == 0：无操作。
   {
-    scl::ThreadPool pool(2);
+    sharea::ThreadPool pool(2);
     pool.par_for(0, sum_task, &ctx);
   }
 
   // n == 1：单块（小于粒度）。
   ctx.out.assign(1, 0);
   {
-    scl::ThreadPool pool(2);
+    sharea::ThreadPool pool(2);
     pool.par_for(1, sum_task, &ctx);
   }
   CHECK(ctx.out[0] == 1);
@@ -335,7 +335,7 @@ struct BarrierCtx {
 };
 
 void barrier_task(void* vctx, std::size_t /*begin*/, std::size_t /*end*/,
-                  scl::crypto::prg::Prg& /*worker_prg*/) {
+                  sharea::crypto::prg::Prg& /*worker_prg*/) {
   auto* ctx = static_cast<BarrierCtx*>(vctx);
   const int n = ctx->arrived.fetch_add(1) + 1;
   // 全部 4 块到达即释放（并发时毫秒级通过；串行执行时每块自旋等满
@@ -355,7 +355,7 @@ void barrier_task(void* vctx, std::size_t /*begin*/, std::size_t /*end*/,
 void test_par_for_concurrent_execution() {
   BarrierCtx ctx;
   {
-    scl::ThreadPool pool(4);
+    sharea::ThreadPool pool(4);
     // 4 块（n 足够大保证 4 块），每块任务到达 barrier；4 块全部到达才放行
     // （若无并发，各块依次等满 5 秒超时后返回——不死锁、无丢块）。
     pool.par_for(1024, barrier_task, &ctx);
@@ -372,7 +372,7 @@ struct Barrier2Ctx {
 };
 
 void barrier2_task(void* vctx, std::size_t /*begin*/, std::size_t /*end*/,
-                   scl::crypto::prg::Prg& /*worker_prg*/) {
+                   sharea::crypto::prg::Prg& /*worker_prg*/) {
   auto* ctx = static_cast<Barrier2Ctx*>(vctx);
   const int n = ctx->arrived.fetch_add(1) + 1;
   ctx->concurrent_peak.store(n);
@@ -385,7 +385,7 @@ void barrier2_task(void* vctx, std::size_t /*begin*/, std::size_t /*end*/,
 void test_par_for_actually_parallel() {
   Barrier2Ctx ctx;
   {
-    scl::ThreadPool pool(4);
+    sharea::ThreadPool pool(4);
     pool.par_for(1024, barrier2_task, &ctx);
   }
   // 4 worker 下 4 块任务：至少有一刻 arrived ≥ 2（块派发即并发证据，
@@ -401,7 +401,7 @@ struct PrgCtx {
 };
 
 void prg_task(void* vctx, std::size_t /*begin*/, std::size_t /*end*/,
-              scl::crypto::prg::Prg& worker_prg) {
+              sharea::crypto::prg::Prg& worker_prg) {
   auto* ctx = static_cast<PrgCtx*>(vctx);
   std::array<std::uint64_t, 8> s{};
   worker_prg.fill(s.data(), 8);
@@ -412,7 +412,7 @@ void prg_task(void* vctx, std::size_t /*begin*/, std::size_t /*end*/,
 void test_worker_prg_nonoverlap() {
   PrgCtx ctx;
   {
-    scl::ThreadPool pool(4);
+    sharea::ThreadPool pool(4);
     // 多轮 par_for：同 worker 多次执行（同槽位流连续，跨任务续流不同起点）。
     for (int round = 0; round < 3; ++round) {
       pool.par_for(1024, prg_task, &ctx);
@@ -434,34 +434,34 @@ void test_worker_prg_nonoverlap() {
 // ---- 5. make_party 组装 ----
 
 void test_make_party() {
-  auto pair = scl::make_sim_channel_pair();
+  auto pair = sharea::make_sim_channel_pair();
   {
     // 独占池版本（threads 参数，默认 16）。
-    std::unique_ptr<scl::Party> p = scl::make_party(scl::Role::kClient, *pair.first);
+    std::unique_ptr<sharea::Party> p = sharea::make_party(sharea::Role::kClient, *pair.first);
     CHECK(p != nullptr);
-    CHECK(p->role() == scl::Role::kClient);
+    CHECK(p->role() == sharea::Role::kClient);
     CHECK(p->pool().num_threads() == 16);  // 主文档 §5.5 默认
-    p->channel().send(scl::Buffer{1, 2, 3});
-    scl::Buffer got = pair.second->recv().value();
+    p->channel().send(sharea::Buffer{1, 2, 3});
+    sharea::Buffer got = pair.second->recv().value();
     CHECK(got.size() == 3);
 
     // 显式 threads。
-    std::unique_ptr<scl::Party> q =
-        scl::make_party(scl::Role::kServer, *pair.second, 4);
+    std::unique_ptr<sharea::Party> q =
+        sharea::make_party(sharea::Role::kServer, *pair.second, 4);
     CHECK(q->pool().num_threads() == 4);
-    CHECK(q->role() == scl::Role::kServer);
+    CHECK(q->role() == sharea::Role::kServer);
 
     // Helper 角色可构造（M4 预留）。
-    std::unique_ptr<scl::Party> h =
-        scl::make_party(scl::Role::kHelper, *pair.first, 2);
-    CHECK(h->role() == scl::Role::kHelper);
+    std::unique_ptr<sharea::Party> h =
+        sharea::make_party(sharea::Role::kHelper, *pair.first, 2);
+    CHECK(h->role() == sharea::Role::kHelper);
 
     // 共享池版本：两 Party 共用一个池（sim 多方共池形态）。
-    scl::ThreadPool shared(8);
-    std::unique_ptr<scl::Party> c =
-        scl::make_party(scl::Role::kClient, *pair.first, shared);
-    std::unique_ptr<scl::Party> s =
-        scl::make_party(scl::Role::kServer, *pair.second, shared);
+    sharea::ThreadPool shared(8);
+    std::unique_ptr<sharea::Party> c =
+        sharea::make_party(sharea::Role::kClient, *pair.first, shared);
+    std::unique_ptr<sharea::Party> s =
+        sharea::make_party(sharea::Role::kServer, *pair.second, shared);
     CHECK(&c->pool() == &shared);
     CHECK(&s->pool() == &shared);
     CHECK(c->pool().num_threads() == 8);

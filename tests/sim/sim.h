@@ -29,8 +29,8 @@
 //   消息含公开元数据，§4.8 打印安全）。
 // 种子策略：固定种子（可复现，§4.3 测试专用随机；真实部署的 dealer 种子
 // 经网络/TEE 协商，M2+）。
-#ifndef SCL_TESTS_SIM_SIM_H_
-#define SCL_TESTS_SIM_SIM_H_
+#ifndef SHAREA_TESTS_SIM_SIM_H_
+#define SHAREA_TESTS_SIM_SIM_H_
 
 #include <cstdio>
 #include <cstdlib>
@@ -51,13 +51,13 @@
 #include "share/truncation.h"
 #include "utils/result.h"
 
-namespace scl::test::sim {
+namespace sharea::test::sim {
 
 // 固定测试种子 dealer Prg（可复现；域 "DEAL"）。
-inline scl::crypto::prg::Prg make_dealer_prg() {
+inline sharea::crypto::prg::Prg make_dealer_prg() {
   const std::uint8_t seed[16] = {0x53, 0x49, 0x4D, 0x53, 0x49, 0x4D, 0x53, 0x49,
                                  0x4D, 0x00, 0x00, 0x00, 0x51, 0x41, 0x4C, 0x21};
-  return scl::crypto::prg::Prg(seed).derive_child(0x51A17, 0);
+  return sharea::crypto::prg::Prg(seed).derive_child(0x51A17, 0);
 }
 
 // 两方仿真环境（channel 对 + 双 Party + 双 pool + dealer）。
@@ -66,7 +66,7 @@ inline scl::crypto::prg::Prg make_dealer_prg() {
 class SimPair {
  public:
   explicit SimPair(unsigned scale, std::size_t threads = 1)
-      : m_ch(scl::make_sim_channel_pair()),
+      : m_ch(sharea::make_sim_channel_pair()),
         m_tp0(std::make_unique<ThreadPool>(threads)),
         m_tp1(std::make_unique<ThreadPool>(threads)),
         m_p0(std::make_unique<Party>(Role::kServer, *m_ch.first, *m_tp0, 0)),
@@ -92,9 +92,9 @@ class SimPair {
   // dealer：count 份逐元素 triple 入两方池（生成器：ops/backends/ot/material_gen）。
   void dealer_put_triples(std::size_t count, std::size_t n) {
     for (std::size_t c = 0; c < count; ++c) {
-      auto pair = scl::ops::backends::make_triple_pair(m_dealer, n);
-      pair.first.type = scl::share::triple_material_type();
-      pair.second.type = scl::share::triple_material_type();
+      auto pair = sharea::ops::backends::make_triple_pair(m_dealer, n);
+      pair.first.type = sharea::share::triple_material_type();
+      pair.second.type = sharea::share::triple_material_type();
       m_mat0.put(std::move(pair.first));
       m_mat1.put(std::move(pair.second));
     }
@@ -104,9 +104,9 @@ class SimPair {
   void dealer_put_triple_matmul(std::size_t count, std::uint32_t m, std::uint32_t k,
                                 std::uint32_t n) {
     for (std::size_t c = 0; c < count; ++c) {
-      auto pair = scl::ops::backends::make_triple_matmul(m_dealer, m, k, n);
-      pair.first.type = scl::share::triple_material_type();
-      pair.second.type = scl::share::triple_material_type();
+      auto pair = sharea::ops::backends::make_triple_matmul(m_dealer, m, k, n);
+      pair.first.type = sharea::share::triple_material_type();
+      pair.second.type = sharea::share::triple_material_type();
       m_mat0.put(std::move(pair.first));
       m_mat1.put(std::move(pair.second));
     }
@@ -115,9 +115,9 @@ class SimPair {
   // dealer：count 份 ReLU 关联物料入两方池（生成器：ops/backends/fss/material_gen）。
   void dealer_put_relu(std::size_t count, std::size_t n) {
     for (std::size_t c = 0; c < count; ++c) {
-      auto pair = scl::ops::backends::make_relu_material_pair(m_dealer, n);
-      pair.first.type = scl::share::triple_material_type();
-      pair.second.type = scl::share::triple_material_type();
+      auto pair = sharea::ops::backends::make_relu_material_pair(m_dealer, n);
+      pair.first.type = sharea::share::triple_material_type();
+      pair.second.type = sharea::share::triple_material_type();
       m_mat0.put(std::move(pair.first));
       m_mat1.put(std::move(pair.second));
     }
@@ -127,9 +127,9 @@ class SimPair {
   // ops/backends/gc/material_gen——与 fss 同分类，triple_material_type）。
   void dealer_put_relu_gc(std::size_t count, std::size_t n) {
     for (std::size_t c = 0; c < count; ++c) {
-      auto pair = scl::ops::backends::make_relu_gc_material_pair(m_dealer, n);
-      pair.first.type = scl::share::triple_material_type();
-      pair.second.type = scl::share::triple_material_type();
+      auto pair = sharea::ops::backends::make_relu_gc_material_pair(m_dealer, n);
+      pair.first.type = sharea::share::triple_material_type();
+      pair.second.type = sharea::share::triple_material_type();
       m_mat0.put(std::move(pair.first));
       m_mat1.put(std::move(pair.second));
     }
@@ -141,7 +141,7 @@ class SimPair {
   // share 层零 crypto：trunc 物料无后端生成器（无 DCF key 关联语义），
   // dealer 直接在此采样（Prg 是合法随机源，tests/ 允许）。
   void dealer_put_trunc(std::size_t count, std::size_t n, unsigned s) {
-    const MaterialTypeId mt = scl::share::trunc_material_type(s);
+    const MaterialTypeId mt = sharea::share::trunc_material_type(s);
     Shape sh;
     sh.dims[0] = static_cast<std::uint32_t>(n);
     sh.ndim = 1;
@@ -180,7 +180,7 @@ class SimPair {
   MaterialPool m_mat1;
   PartyCtx m_ctx0;
   PartyCtx m_ctx1;
-  scl::crypto::prg::Prg m_dealer;
+  sharea::crypto::prg::Prg m_dealer;
 };
 
 // 双线程执行两方 Status 协议体（任一方失败 -> abort 带诊断）。
@@ -241,6 +241,6 @@ void run_pair_collect(T* out0, T* out1, PartyCtx& ctx0, PartyCtx& ctx1, Fn0&& fn
 // 注：链的 offline/online 两阶段编排在调用方（examples/sim_test 各自
 // 按需组装），本仿真器不强制。
 
-}  // namespace scl::test::sim
+}  // namespace sharea::test::sim
 
-#endif  // SCL_TESTS_SIM_SIM_H_
+#endif  // SHAREA_TESTS_SIM_SIM_H_

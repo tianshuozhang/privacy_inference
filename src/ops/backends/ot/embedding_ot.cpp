@@ -14,7 +14,7 @@
 #include "runtime/channel.h"
 #include "share/triple.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 namespace {
 
@@ -43,8 +43,8 @@ bool from_bytes(const Buffer& buf, std::uint64_t* out, std::size_t n) {
 Result<SecretVec> beaver_row_times_table(const std::uint64_t* u, const std::uint64_t* t,
                                          std::size_t rows, std::size_t cols,
                                          PartyCtx& ctx, MaterialPool& pool) {
-  auto triple = pool.acquire(scl::share::triple_material_type(),
-                             scl::share::triple_matmul_shape(1, static_cast<std::uint32_t>(rows),
+  auto triple = pool.acquire(sharea::share::triple_material_type(),
+                             sharea::share::triple_matmul_shape(1, static_cast<std::uint32_t>(rows),
                                                              static_cast<std::uint32_t>(cols)));
   if (triple.is_err()) {
     return Result<SecretVec>::err(triple.error());
@@ -147,8 +147,8 @@ Status EmbeddingOtBackend::offline(PartyCtx& ctx, MaterialPool& pool) {
   // 池预检（延迟语义同 matmul-ot；物料账单见 embedding_ot.h 头注：
   // rmask shape=(rows,) ×1 + triple_matmul_shape(1, rows, cols) ×2）。
   (void)pool.stock(embedding_rmask_material_type(), embedding_rmask_shape(m_rows));
-  (void)pool.stock(scl::share::triple_material_type(),
-                   scl::share::triple_matmul_shape(1, m_rows, m_cols));
+  (void)pool.stock(sharea::share::triple_material_type(),
+                   sharea::share::triple_matmul_shape(1, m_rows, m_cols));
   return Status::ok();
 }
 
@@ -296,7 +296,7 @@ BackendMeta EmbeddingOtBackend::meta() const {
   return m;
 }
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
 // ---- 静态注册（coding-standard §4.7：SCL_REGISTER_BACKEND 只在 .cpp）----
-SCL_REGISTER_BACKEND("embedding", "ot", ::scl::ops::backends::EmbeddingOtBackend)
+SCL_REGISTER_BACKEND("embedding", "ot", ::sharea::ops::backends::EmbeddingOtBackend)

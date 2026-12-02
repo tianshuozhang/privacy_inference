@@ -16,8 +16,8 @@
 // M3 ot 后端语义（分段结构涌现的多项式路线，协议见 ops/backends/ot/gelu_ot.h 注记）：
 //   G(x) = 0.5·(x + E(x))，E 偶函数以 x² 的 Chebyshev 级数逼近——
 //   恒等段（x≥2 ⇒ E(x)≈x）与零段（x≤−2 ⇒ E(x)≈−x）以饱和形式涌现，无需比较原语。
-#ifndef SCL_OPS_TRANSFORMER_GELU_H_
-#define SCL_OPS_TRANSFORMER_GELU_H_
+#ifndef SHAREA_OPS_TRANSFORMER_GELU_H_
+#define SHAREA_OPS_TRANSFORMER_GELU_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -29,7 +29,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops {
+namespace sharea::ops {
 
 // SecureGELU：GELU 算子的用户 API 壳（构造/生命周期语义同 SecureReLU）。
 class SecureGELU {
@@ -57,6 +57,6 @@ class SecureGELU {
   std::unique_ptr<IBackendKernel> m_kernel;
 };
 
-}  // namespace scl::ops
+}  // namespace sharea::ops
 
-#endif  // SCL_OPS_TRANSFORMER_GELU_H_
+#endif  // SHAREA_OPS_TRANSFORMER_GELU_H_

@@ -12,13 +12,13 @@
 #include "share/triple.h"
 #include "share/truncation.h"
 #include "utils/secure_wipe.h"
-#define SCL_TRYN2(decl, expr) auto scl_try_result_2_ = (expr); if (scl_try_result_2_.is_err()) { return ::scl::scl_try_detail::forward_err(scl_try_result_2_.error()); } decl = std::move(scl_try_result_2_).value()
-#define SCL_TRYN3(decl, expr) auto scl_try_result_3_ = (expr); if (scl_try_result_3_.is_err()) { return ::scl::scl_try_detail::forward_err(scl_try_result_3_.error()); } decl = std::move(scl_try_result_3_).value()
-#define SCL_TRYN4(decl, expr) auto scl_try_result_4_ = (expr); if (scl_try_result_4_.is_err()) { return ::scl::scl_try_detail::forward_err(scl_try_result_4_.error()); } decl = std::move(scl_try_result_4_).value()
-#define SCL_TRYN5(decl, expr) auto scl_try_result_5_ = (expr); if (scl_try_result_5_.is_err()) { return ::scl::scl_try_detail::forward_err(scl_try_result_5_.error()); } decl = std::move(scl_try_result_5_).value()
+#define SCL_TRYN2(decl, expr) auto scl_try_result_2_ = (expr); if (scl_try_result_2_.is_err()) { return ::sharea::scl_try_detail::forward_err(scl_try_result_2_.error()); } decl = std::move(scl_try_result_2_).value()
+#define SCL_TRYN3(decl, expr) auto scl_try_result_3_ = (expr); if (scl_try_result_3_.is_err()) { return ::sharea::scl_try_detail::forward_err(scl_try_result_3_.error()); } decl = std::move(scl_try_result_3_).value()
+#define SCL_TRYN4(decl, expr) auto scl_try_result_4_ = (expr); if (scl_try_result_4_.is_err()) { return ::sharea::scl_try_detail::forward_err(scl_try_result_4_.error()); } decl = std::move(scl_try_result_4_).value()
+#define SCL_TRYN5(decl, expr) auto scl_try_result_5_ = (expr); if (scl_try_result_5_.is_err()) { return ::sharea::scl_try_detail::forward_err(scl_try_result_5_.error()); } decl = std::move(scl_try_result_5_).value()
 
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 namespace {
 
@@ -137,7 +137,7 @@ Status SoftmaxOtBackend::offline(PartyCtx& ctx, MaterialPool& pool) {
   }
   m_scale = ctx.scale();
   // 池预检（延迟语义同 matmul-ot）。
-  (void)pool.stock(scl::share::triple_material_type(), scl::share::triple_shape(m_n));
+  (void)pool.stock(sharea::share::triple_material_type(), sharea::share::triple_shape(m_n));
   return Status::ok();
 }
 
@@ -172,8 +172,8 @@ Result<std::vector<Share>> SoftmaxOtBackend::online(PartyCtx& ctx, const InputAr
   std::vector<MaterialHandle> triples;
   triples.reserve(kSmMulBatches);
   for (int t = 0; t < kSmMulBatches; ++t) {
-    auto tri = ctx.pool().acquire(scl::share::triple_material_type(),
-                                  scl::share::triple_shape(ne));
+    auto tri = ctx.pool().acquire(sharea::share::triple_material_type(),
+                                  sharea::share::triple_shape(ne));
     if (tri.is_err()) {
       return Result<std::vector<Share>>::err(tri.error());
     }
@@ -210,7 +210,7 @@ Result<std::vector<Share>> SoftmaxOtBackend::online(PartyCtx& ctx, const InputAr
       }
       // trunc 14（乘积 scale 26+14 = 40 → scale 26）。
       AdditiveShareZ64Plain raw_share(std::move(raw));
-      SCL_TRYN2(auto tres, scl::share::trunc_share(raw_share, kSmScaleIn, ctx.party(),
+      SCL_TRYN2(auto tres, sharea::share::trunc_share(raw_share, kSmScaleIn, ctx.party(),
                                                  ctx.pool()));
       const std::uint64_t ck_u = static_cast<std::uint64_t>(kSmExpCoefs[k]);
       for (std::size_t i = 0; i < ne; ++i) {
@@ -255,7 +255,7 @@ Result<std::vector<Share>> SoftmaxOtBackend::online(PartyCtx& ctx, const InputAr
         return Result<std::vector<Share>>::err(s1.error());
       }
       AdditiveShareZ64Plain raw_dz_share(std::move(raw_dz));
-      SCL_TRYN3(auto dz, scl::share::trunc_share(raw_dz_share, kSmScaleH, ctx.party(),
+      SCL_TRYN3(auto dz, sharea::share::trunc_share(raw_dz_share, kSmScaleH, ctx.party(),
                                                ctx.pool()));
       // t = 2·2^26 − dz（本地环减——(2 − d·r) 的环表示；补码环绕语义正确；
       // 公开常数 2·2^26 只由 P0 承担——同型修复）。
@@ -273,7 +273,7 @@ Result<std::vector<Share>> SoftmaxOtBackend::online(PartyCtx& ctx, const InputAr
         return Result<std::vector<Share>>::err(s2.error());
       }
       AdditiveShareZ64Plain raw_rt_share(std::move(raw_rt));
-      SCL_TRYN4(auto r_next, scl::share::trunc_share(raw_rt_share, kSmScaleH, ctx.party(),
+      SCL_TRYN4(auto r_next, sharea::share::trunc_share(raw_rt_share, kSmScaleH, ctx.party(),
                                                    ctx.pool()));
       for (std::size_t i = 0; i < ne; ++i) {
         r[i] = r_next[i];
@@ -288,7 +288,7 @@ Result<std::vector<Share>> SoftmaxOtBackend::online(PartyCtx& ctx, const InputAr
       return Result<std::vector<Share>>::err(s3.error());
     }
     AdditiveShareZ64Plain raw_z_share(std::move(raw_z));
-    SCL_TRYN5(auto z, scl::share::trunc_share(raw_z_share, kSmOutTrunc, ctx.party(),
+    SCL_TRYN5(auto z, sharea::share::trunc_share(raw_z_share, kSmOutTrunc, ctx.party(),
                                             ctx.pool()));
     // VerifySession 出口钩位（M4 注入点；错误透传）。
     Status vf = m_verify.finish_online(ctx);
@@ -312,7 +312,7 @@ BackendMeta SoftmaxOtBackend::meta() const {
   return m;
 }
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
 // ---- 静态注册（coding-standard §4.7：SCL_REGISTER_BACKEND 只在 .cpp）----
-SCL_REGISTER_BACKEND("softmax", "ot", ::scl::ops::backends::SoftmaxOtBackend)
+SCL_REGISTER_BACKEND("softmax", "ot", ::sharea::ops::backends::SoftmaxOtBackend)

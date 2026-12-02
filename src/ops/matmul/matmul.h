@@ -25,8 +25,8 @@
 //
 // 协议委托：全部计算/通信经注册表 lookup 的 IBackendKernel（机制一）。
 // 壳不持有协议状态（online 可重复调用：每次消耗一份离线物料）。
-#ifndef SCL_OPS_MATMUL_MATMUL_H_
-#define SCL_OPS_MATMUL_MATMUL_H_
+#ifndef SHAREA_OPS_MATMUL_MATMUL_H_
+#define SHAREA_OPS_MATMUL_MATMUL_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -38,7 +38,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops {
+namespace sharea::ops {
 
 // MatMulShape：{M, K, N}（y[M,N] = x[M,K] · W[K,N]，行主序展平）。
 struct MatMulShape {
@@ -87,6 +87,6 @@ class SecureMatMul {
   std::unique_ptr<IBackendKernel> m_kernel;
 };
 
-}  // namespace scl::ops
+}  // namespace sharea::ops
 
-#endif  // SCL_OPS_MATMUL_MATMUL_H_
+#endif  // SHAREA_OPS_MATMUL_MATMUL_H_

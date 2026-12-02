@@ -43,8 +43,8 @@
 //
 // 密钥存储（§4.2）：秘密指数一律 SecureBuffer；随机性（§4.3）：a、r 经
 // Prg 生成（Prg 是唯一合法随机源）。
-#ifndef SCL_CRYPTO_OT_BASE_OT_H_
-#define SCL_CRYPTO_OT_BASE_OT_H_
+#ifndef SHAREA_CRYPTO_OT_BASE_OT_H_
+#define SHAREA_CRYPTO_OT_BASE_OT_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -53,7 +53,7 @@
 #include "utils/result.h"
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::ot {
+namespace sharea::crypto::ot {
 
 // 群参数字节数（p 为 2048-bit：C/PK 编码 256 字节大端）。
 inline constexpr std::size_t kNpDhFieldBytes = 256;
@@ -83,8 +83,8 @@ public:
 
 private:
   std::uint8_t m_b;  // choice bit（秘密；仅进掩码算术/公钥非热路径分支）
-  scl::SecureBuffer<std::uint8_t, kNpDhFieldBytes> m_r;  // 秘密指数 r
-  scl::SecureBuffer<std::uint8_t, kNpDhFieldBytes> m_c;  // C 缓存（公开值）
+  sharea::SecureBuffer<std::uint8_t, kNpDhFieldBytes> m_r;  // 秘密指数 r
+  sharea::SecureBuffer<std::uint8_t, kNpDhFieldBytes> m_c;  // C 缓存（公开值）
 };
 
 // ---- Sender（持 (m0, m1)；秘密：a）----
@@ -107,7 +107,7 @@ public:
                                           std::uint8_t* e0, std::uint8_t* e1);
 
 private:
-  scl::SecureBuffer<std::uint8_t, kNpDhFieldBytes> m_a;  // 秘密指数 a
+  sharea::SecureBuffer<std::uint8_t, kNpDhFieldBytes> m_a;  // 秘密指数 a
 };
 
 // ---- 批封装：n 对 Base OT（每对独立实例；单进程联合测试入口）----
@@ -121,6 +121,6 @@ private:
                                        std::size_t len, const std::uint8_t* m0s,
                                        const std::uint8_t* m1s, std::uint8_t* out_mb);
 
-}  // namespace scl::crypto::ot
+}  // namespace sharea::crypto::ot
 
-#endif  // SCL_CRYPTO_OT_BASE_OT_H_
+#endif  // SHAREA_CRYPTO_OT_BASE_OT_H_

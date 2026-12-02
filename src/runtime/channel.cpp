@@ -6,7 +6,7 @@
 
 #include <memory>
 
-namespace scl {
+namespace sharea {
 
 // 每方向一个 FIFO 队列：侵入式单链表 + condvar（队列入出队仅依赖指针与长度，
 // 不分支于内容——channel 管道非 CT 对象，§4.1 不适用，头部注释已声明）。
@@ -119,4 +119,4 @@ make_sim_channel_pair() {
   return {std::move(first), std::move(second)};
 }
 
-}  // namespace scl
+}  // namespace sharea

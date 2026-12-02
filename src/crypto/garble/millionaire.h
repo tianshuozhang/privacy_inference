@@ -61,8 +61,8 @@
 // ============ CT 决策（同 half_gate.h） ============
 // garble/eval 均无秘密参与分支（garbler 知明文、evaluator 知自己输入），
 // 豁免 SCL_CT。Millionaires' 协议层只编排（无新增 CT 面）。
-#ifndef SCL_CRYPTO_GARBLE_MILLIONAIRE_H_
-#define SCL_CRYPTO_GARBLE_MILLIONAIRE_H_
+#ifndef SHAREA_CRYPTO_GARBLE_MILLIONAIRE_H_
+#define SHAREA_CRYPTO_GARBLE_MILLIONAIRE_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -72,7 +72,7 @@
 #include "utils/result.h"
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::garble {
+namespace sharea::crypto::garble {
 
 // Millionaires' 默认位宽（64-bit 输入域）。
 inline constexpr std::size_t kMillionaireBits = 64;
@@ -95,10 +95,10 @@ public:
   //   prg：随机性（R + labels）。
   //   a：garbler 持的 d-bit 值。
   [[nodiscard]] Status setup(std::uint64_t a, std::size_t d,
-                             scl::crypto::prg::Prg& prg,
+                             sharea::crypto::prg::Prg& prg,
                              GarbledCircuit* gc,
-                             scl::SecretVec* active_labels_a,
-                             scl::SecretVec* active_labels_const);
+                             sharea::SecretVec* active_labels_a,
+                             sharea::SecretVec* active_labels_const);
 
   // 传输给 evaluator 的缓冲区构造（circuit 拓扑 + rows + 常量 label +
   //   b 的 label 对——供 OT 或直传）。
@@ -125,7 +125,7 @@ public:
   //   active_labels_all：全线 active labels（前 2d = a+b input，后 3 = 常量）。
   [[nodiscard]] Status evaluate(std::uint64_t b, std::size_t d,
                                 const GarbledCircuit& gc,
-                                const scl::SecretVec& active_labels_all,
+                                const sharea::SecretVec& active_labels_all,
                                 std::uint8_t* result);
 
 private:
@@ -133,6 +133,6 @@ private:
   std::size_t m_d = 0;
 };
 
-}  // namespace scl::crypto::garble
+}  // namespace sharea::crypto::garble
 
-#endif  // SCL_CRYPTO_GARBLE_MILLIONAIRE_H_
+#endif  // SHAREA_CRYPTO_GARBLE_MILLIONAIRE_H_

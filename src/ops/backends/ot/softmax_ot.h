@@ -69,8 +69,8 @@
 //
 // 注册：SCL_REGISTER_BACKEND("softmax", "ot", ...)（cpp 尾）；meta = kSemiHonest + kPlain。
 // 依赖：零 crypto 直依赖（同 matmul_ot M1 版）。
-#ifndef SCL_OPS_BACKENDS_OT_SOFTMAX_OT_H_
-#define SCL_OPS_BACKENDS_OT_SOFTMAX_OT_H_
+#ifndef SHAREA_OPS_BACKENDS_OT_SOFTMAX_OT_H_
+#define SHAREA_OPS_BACKENDS_OT_SOFTMAX_OT_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -81,7 +81,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 // SoftmaxOtBackend：("softmax", "ot") 后端（exp 幂级数 + Newton 除法版）。
 //
@@ -113,9 +113,9 @@ class SoftmaxOtBackend final : public IBackendKernel {
  private:
   std::uint32_t m_n = 0;
   unsigned m_scale = 0;  // 定点 s（ctx.scale 记录 = 14 契约）
-  scl::ops::VerifySession m_verify;  // 验证会话（M3 直通；M4 交互校验注入点）
+  sharea::ops::VerifySession m_verify;  // 验证会话（M3 直通；M4 交互校验注入点）
 };
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
-#endif  // SCL_OPS_BACKENDS_OT_SOFTMAX_OT_H_
+#endif  // SHAREA_OPS_BACKENDS_OT_SOFTMAX_OT_H_

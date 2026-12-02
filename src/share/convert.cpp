@@ -12,7 +12,7 @@
 #include "share/arithmetic.h"
 #include "share/boolean.h"
 
-namespace scl::share {
+namespace sharea::share {
 
 namespace {
 
@@ -223,4 +223,4 @@ Result<AdditiveShare<Z64, Plain>> b2a(const BooleanSharePlain& in,
       AdditiveShare<Z64, Plain>(std::move(out)));
 }
 
-}  // namespace scl::share
+}  // namespace sharea::share

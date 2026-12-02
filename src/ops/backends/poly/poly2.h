@@ -82,8 +82,8 @@
 //
 // 依赖：零 crypto 直依赖（include 只 share/registry/runtime/utils/
 // ops/verify_session.h——dealer 关联 triple 版，同 matmul-ot 的 M1 triple 姿态）。
-#ifndef SCL_OPS_BACKENDS_POLY_POLY2_H_
-#define SCL_OPS_BACKENDS_POLY_POLY2_H_
+#ifndef SHAREA_OPS_BACKENDS_POLY_POLY2_H_
+#define SHAREA_OPS_BACKENDS_POLY_POLY2_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -96,7 +96,7 @@
 
 #include "ops/verify_session.h"  // VerifySession（M3 直通；M4 恶意校验注入点）
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 // ---- poly2 物料契约（"ops.poly.chain2"）----
 // 消费方 = 本后端（poly2.cpp）；生成方 = material_gen.{h,cpp}（dealer 式
@@ -152,9 +152,9 @@ class Poly2Backend final : public IBackendKernel {
  private:
   std::uint32_t m_n = 0;
   unsigned m_scale = 0;          // 定点 s（ctx.scale 记录；本协议无缩放语义，透传）
-  scl::ops::VerifySession m_verify;  // M4 恶意校验注入点（M3 直通——ops/verify_session.h）
+  sharea::ops::VerifySession m_verify;  // M4 恶意校验注入点（M3 直通——ops/verify_session.h）
 };
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
-#endif  // SCL_OPS_BACKENDS_POLY_POLY2_H_
+#endif  // SHAREA_OPS_BACKENDS_POLY_POLY2_H_

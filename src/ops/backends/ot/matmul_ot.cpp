@@ -12,7 +12,7 @@
 #include "runtime/channel.h"
 #include "share/triple.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 namespace {
 
@@ -56,8 +56,8 @@ Status MatMulOtBackend::offline(PartyCtx& ctx, MaterialPool& pool) {
   m_scale = ctx.scale();
   // 池预检（公开元数据）：dealer 物料已入池（sim/部署侧编排）；不足不在此
   // 报错——online 首报 kMaterialShortage（offline 与入池次序由部署方编排）。
-  (void)pool.stock(scl::share::triple_material_type(),
-                   scl::share::triple_matmul_shape(m_m, m_k, m_n));
+  (void)pool.stock(sharea::share::triple_material_type(),
+                   sharea::share::triple_matmul_shape(m_m, m_k, m_n));
   return Status::ok();
 }
 
@@ -113,8 +113,8 @@ Result<std::vector<Share>> MatMulOtBackend::online(PartyCtx& ctx, const InputArg
   }
 
   // ---- 1) 物料：triple (A, B, C) 份额（acquire 统一收口）----
-  auto material = ctx.pool().acquire(scl::share::triple_material_type(),
-                                     scl::share::triple_matmul_shape(m_m, m_k, m_n));
+  auto material = ctx.pool().acquire(sharea::share::triple_material_type(),
+                                     sharea::share::triple_matmul_shape(m_m, m_k, m_n));
   if (material.is_err()) {
     return Result<std::vector<Share>>::err(material.error());
   }
@@ -204,7 +204,7 @@ BackendMeta MatMulOtBackend::meta() const {
   return m;
 }
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
 // ---- 静态注册（coding-standard §4.7：SCL_REGISTER_BACKEND 只在 .cpp）----
-SCL_REGISTER_BACKEND("matmul", "ot", ::scl::ops::backends::MatMulOtBackend)
+SCL_REGISTER_BACKEND("matmul", "ot", ::sharea::ops::backends::MatMulOtBackend)

@@ -17,8 +17,8 @@
 // 本目录（benchmarks/）不是 src/ 库代码：check-threads（std::thread）/
 // check-stdout（printf 输出）只扫 src/crypto|share|ops；基准驱动是终端
 // 工具，printf 合法（输出仅公开元数据，§4.8）。
-#ifndef SCL_BENCHMARKS_BENCH_FRAMEWORK_H_
-#define SCL_BENCHMARKS_BENCH_FRAMEWORK_H_
+#ifndef SHAREA_BENCHMARKS_BENCH_FRAMEWORK_H_
+#define SHAREA_BENCHMARKS_BENCH_FRAMEWORK_H_
 
 #include <chrono>
 #include <cstdint>
@@ -28,7 +28,7 @@
 #include "registry/backend.h"
 #include "runtime/channel.h"
 
-namespace scl::bench {
+namespace sharea::bench {
 
 // ---- 记录结构（SCHEMA.md §2 records[] 元素的内存形态）----
 struct BenchRecord {
@@ -88,6 +88,6 @@ std::string results_json(const char* kind, const std::vector<BenchRecord>& recor
 // 全部记录 -> CSV 文档（SCHEMA.md §3：表头 + 一行一条）。
 std::string results_csv(const std::vector<BenchRecord>& records);
 
-}  // namespace scl::bench
+}  // namespace sharea::bench
 
-#endif  // SCL_BENCHMARKS_BENCH_FRAMEWORK_H_
+#endif  // SHAREA_BENCHMARKS_BENCH_FRAMEWORK_H_

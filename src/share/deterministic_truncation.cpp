@@ -9,7 +9,7 @@
 #include "share/boolean.h"
 #include "share/convert.h"
 
-namespace scl::share {
+namespace sharea::share {
 
 Result<AdditiveShare<Z64, Plain>> deterministic_trunc_share(
     const AdditiveShare<Z64, Plain>& in, unsigned s, Party& party,
@@ -67,4 +67,4 @@ Result<AdditiveShare<Z64, Plain>> deterministic_trunc_share(
   return Result<AdditiveShare<Z64, Plain>>::ok(std::move(out));
 }
 
-}  // namespace scl::share
+}  // namespace sharea::share

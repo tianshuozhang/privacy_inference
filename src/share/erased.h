@@ -17,8 +17,8 @@
 // （AdditiveShare<RingT, AuthLevel>）——Share 是二者共存的 C++ 落地方案。
 // M1 只落地 Z64/Plain 组合（构造点强制）；ring/auth 字段透传（Z32 M2、
 // Mac/Zk M4 扩展构造点）。
-#ifndef SCL_SHARE_ERASED_H_
-#define SCL_SHARE_ERASED_H_
+#ifndef SHAREA_SHARE_ERASED_H_
+#define SHAREA_SHARE_ERASED_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -29,7 +29,7 @@
 #include "utils/result.h"
 #include "utils/secure_wipe.h"
 
-namespace scl {
+namespace sharea {
 
 // ---- Share：接口边界的类型擦除份额（机制二）----
 //
@@ -137,6 +137,6 @@ struct InputArg {
   }
 };
 
-}  // namespace scl
+}  // namespace sharea
 
-#endif  // SCL_SHARE_ERASED_H_
+#endif  // SHAREA_SHARE_ERASED_H_

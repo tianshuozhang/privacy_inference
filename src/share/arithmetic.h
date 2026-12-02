@@ -15,8 +15,8 @@
 //
 // AuthLevel（主文档 §7.3：M1 就进类型系统）：A=Plain 零开销编译路径（本任务
 // 唯一落地语义）；A=MacTag/ZkTag 为 M4 特化占位（static_assert 拒绝提前使用）。
-#ifndef SCL_SHARE_ARITHMETIC_H_
-#define SCL_SHARE_ARITHMETIC_H_
+#ifndef SHAREA_SHARE_ARITHMETIC_H_
+#define SHAREA_SHARE_ARITHMETIC_H_
 
 #include <concepts>
 #include <cstddef>
@@ -28,7 +28,7 @@
 #include "utils/result.h"
 #include "utils/secure_wipe.h"
 
-namespace scl {
+namespace sharea {
 
 // ---- 环 tag 类型（development-plan.md §2.1 算术体系）----
 //
@@ -203,6 +203,6 @@ std::pair<AdditiveShare<R, A>, AdditiveShare<R, A>> split_secret(
   return {std::move(sa), std::move(sb)};
 }
 
-}  // namespace scl
+}  // namespace sharea
 
-#endif  // SCL_SHARE_ARITHMETIC_H_
+#endif  // SHAREA_SHARE_ARITHMETIC_H_

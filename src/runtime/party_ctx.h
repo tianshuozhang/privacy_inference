@@ -15,13 +15,13 @@
 // include runtime/party.h 与 runtime/material.h（同层）。Share 经 IBackendKernel
 // 返回值出现——registry 前置声明覆盖（runtime 禁 include share，check-deps
 // 规则 4）。
-#ifndef SCL_RUNTIME_PARTY_CTX_H_
-#define SCL_RUNTIME_PARTY_CTX_H_
+#ifndef SHAREA_RUNTIME_PARTY_CTX_H_
+#define SHAREA_RUNTIME_PARTY_CTX_H_
 
 #include "runtime/material.h"
 #include "runtime/party.h"
 
-namespace scl {
+namespace sharea {
 
 // PartyCtx：IBackendKernel::offline/online 的运行时上下文。
 //
@@ -52,6 +52,6 @@ class PartyCtx {
   unsigned m_scale;
 };
 
-}  // namespace scl
+}  // namespace sharea
 
-#endif  // SCL_RUNTIME_PARTY_CTX_H_
+#endif  // SHAREA_RUNTIME_PARTY_CTX_H_

@@ -8,8 +8,8 @@
 //   编译器不可优化掉擦除；
 // - move 后源对象必须同样擦除（move 只是转移所有权，源内存里的字节还在）；
 // - 禁止裸 std::vector<uint64_t> 存秘密、禁止秘密经过 std::string。
-#ifndef SCL_UTILS_SECURE_WIPE_H_
-#define SCL_UTILS_SECURE_WIPE_H_
+#ifndef SHAREA_UTILS_SECURE_WIPE_H_
+#define SHAREA_UTILS_SECURE_WIPE_H_
 
 #include <cassert>
 #include <cstddef>
@@ -21,7 +21,7 @@
 #include <utility>
 #include <vector>
 
-namespace scl {
+namespace sharea {
 
 // 不可优化的内存擦除（coding-standard.md §4.2）。
 //
@@ -198,6 +198,6 @@ private:
   std::size_t size_ = 0;
 };
 
-}  // namespace scl
+}  // namespace sharea
 
-#endif  // SCL_UTILS_SECURE_WIPE_H_
+#endif  // SHAREA_UTILS_SECURE_WIPE_H_

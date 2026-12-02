@@ -40,8 +40,8 @@
 // c_k 只取第 k 位）。如实声明：全量 edBits（级联提取）零泄露面更彻底，M2
 // 简化版逐位独立提取的高位借位泄露是已知面（与概率截断受限域泄露对比仍为
 // 显著优势——确定性截断低 s 位零泄露 vs 概率截断低 s 位全泄露）。
-#ifndef SCL_SHARE_DETERMINISTIC_TRUNCATION_H_
-#define SCL_SHARE_DETERMINISTIC_TRUNCATION_H_
+#ifndef SHAREA_SHARE_DETERMINISTIC_TRUNCATION_H_
+#define SHAREA_SHARE_DETERMINISTIC_TRUNCATION_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -52,7 +52,7 @@
 #include "share/arithmetic.h"
 #include "utils/result.h"
 
-namespace scl::share {
+namespace sharea::share {
 
 // 确定性截断（edBits 路线，零误差，development-plan.md §6.3-6）。
 //
@@ -66,6 +66,6 @@ namespace scl::share {
     const AdditiveShare<Z64, Plain>& in, unsigned s, Party& party,
     MaterialPool& pool);
 
-}  // namespace scl::share
+}  // namespace sharea::share
 
-#endif  // SCL_SHARE_DETERMINISTIC_TRUNCATION_H_
+#endif  // SHAREA_SHARE_DETERMINISTIC_TRUNCATION_H_

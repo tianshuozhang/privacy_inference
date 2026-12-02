@@ -66,22 +66,22 @@
 #include "ops/backends/fss/relu_fss.h"
 #include "ops/backends/ot/matmul_ot.h"
 
-using namespace scl;
-using scl::ops::SecureAvgPool;
-using scl::ops::SecureConv;
-using scl::ops::SecureMatMul;
-using scl::ops::SecureReLU;
-using scl::test::sim::SimPair;
+using namespace sharea;
+using sharea::ops::SecureAvgPool;
+using sharea::ops::SecureConv;
+using sharea::ops::SecureMatMul;
+using sharea::ops::SecureReLU;
+using sharea::test::sim::SimPair;
 
 namespace {
 
 [[maybe_unused]] const volatile bool scl_tu_anchor_matmul_ot = [] {
-  scl::ops::backends::MatMulOtBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::MatMulOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 [[maybe_unused]] const volatile bool scl_tu_anchor_relu_fss = [] {
-  scl::ops::backends::ReluFssBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::ReluFssBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 
 constexpr unsigned kScale = 14;
@@ -398,7 +398,7 @@ Result<AdditiveShareZ64Plain> conv_layer_step(
 
   // trunc s（conv 输出 (s+s) 域 -> s 域）
   auto trunced =
-      scl::share::trunc_share(ys.value(), kScale, ctx.party(), ctx.pool());
+      sharea::share::trunc_share(ys.value(), kScale, ctx.party(), ctx.pool());
   if (trunced.is_err()) {
     return Result<AdditiveShareZ64Plain>::err(trunced.error());
   }
@@ -442,7 +442,7 @@ Result<AdditiveShareZ64Plain> conv_layer_step(
   SecureReLU relu(static_cast<std::uint32_t>(out_n), "fss");
   if (relu.meta() == nullptr || relu.offline(ctx).is_err()) {
     return Result<AdditiveShareZ64Plain>::err(
-        {scl::SclErrorCode::kInternal, "conv_layer_step: relu offline failed"});
+        {sharea::SclErrorCode::kInternal, "conv_layer_step: relu offline failed"});
   }
   std::vector<InputArg> rargs;
   rargs.push_back(InputArg::from_share(Share(std::move(trunced.value()))));
@@ -485,7 +485,7 @@ Result<AdditiveShareZ64Plain> fc_step(PartyCtx& ctx, std::uint32_t /*in_f*/,
   for (std::size_t i = 0; i < w_mask.size(); ++i) {
     w_mask[i] = kMaskSaltB * (i + 7);
   }
-  auto w_s = scl::split_secret<Z64, Plain>(w_u.data(), w_mask.data(), w_u.size());
+  auto w_s = sharea::split_secret<Z64, Plain>(w_u.data(), w_mask.data(), w_u.size());
   AdditiveShareZ64Plain w_half =
       ctx.party_id() == 0 ? std::move(w_s.first) : std::move(w_s.second);
 
@@ -503,7 +503,7 @@ Result<AdditiveShareZ64Plain> fc_step(PartyCtx& ctx, std::uint32_t /*in_f*/,
 
   // trunc s
   auto trunced =
-      scl::share::trunc_share(ys.value(), kScale, ctx.party(), ctx.pool());
+      sharea::share::trunc_share(ys.value(), kScale, ctx.party(), ctx.pool());
   if (trunced.is_err()) {
     return Result<AdditiveShareZ64Plain>::err(trunced.error());
   }
@@ -518,7 +518,7 @@ Result<AdditiveShareZ64Plain> fc_step(PartyCtx& ctx, std::uint32_t /*in_f*/,
       // SCL_WRAPAROUND: 环加法（bias 并入），有意环绕。
       vals[j] += static_cast<std::uint64_t>(bias[j]);
     }
-    scl::SecretVec payload(vals.begin(), vals.end());
+    sharea::SecretVec payload(vals.begin(), vals.end());
     trunced.value().rebind(std::move(payload));
   }
 
@@ -533,7 +533,7 @@ Result<AdditiveShareZ64Plain> share_add(PartyCtx& ctx,
   const std::size_t n = a.size();
   if (b.size() != n) {
     return Result<AdditiveShareZ64Plain>::err(
-        {scl::SclErrorCode::kInvalidArgument, "share_add: size mismatch"});
+        {sharea::SclErrorCode::kInvalidArgument, "share_add: size mismatch"});
   }
   // AdditiveShare::operator+ 实现环加法（本地，零通信）
   AdditiveShareZ64Plain out = a + b;
@@ -592,7 +592,7 @@ int main(int argc, char** argv) {
     const std::uint8_t iseed[16] = {0x49, 0x4D, 0x47, 0x31, 0x00, 0x00, 0x00,
                                     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                                     0x00, 0x01};
-    scl::crypto::prg::Prg img_prg(iseed);
+    sharea::crypto::prg::Prg img_prg(iseed);
     std::vector<std::uint64_t> words(chw);
     img_prg.fill(words.data(), chw);
     for (std::size_t i = 0; i < chw; ++i) {
@@ -607,7 +607,7 @@ int main(int argc, char** argv) {
     x_u[i] = static_cast<std::uint64_t>(x_plain_vals[i]);
     x_mask[i] = kMaskSaltA * (i + 1);
   }
-  auto x_s = scl::split_secret<Z64, Plain>(x_u.data(), x_mask.data(), chw);
+  auto x_s = sharea::split_secret<Z64, Plain>(x_u.data(), x_mask.data(), chw);
 
   // ---- 权重环表示 ----
   std::vector<std::vector<std::uint64_t>> conv_w_u(n_conv);
@@ -630,7 +630,7 @@ int main(int argc, char** argv) {
     const std::uint8_t cseed[16] = {0x43, 0x4F, 0x4E, 0x56, 0x4D, 0x49, 0x21,
                                     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                                     0x00, 0x01};
-    scl::crypto::prg::Prg conv_prg(cseed);
+    sharea::crypto::prg::Prg conv_prg(cseed);
     const ConvLayer& L = layers[0];
     const std::size_t wlen =
         static_cast<std::size_t>(L.out_c) * L.in_c * L.k_h * L.k_w;
@@ -663,7 +663,7 @@ int main(int argc, char** argv) {
     const std::uint8_t seed[16] = {0x46, 0x43, 0x4D, 0x49, 0x4E, 0x49, 0x21,
                                    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                                    0x00, 0x01};
-    scl::crypto::prg::Prg fc_prg(seed);
+    sharea::crypto::prg::Prg fc_prg(seed);
     mini_fc_w.resize(static_cast<std::size_t>(fc_in) * kNumClasses);
     std::vector<std::uint64_t> words(1024);
     fc_prg.fill(words.data(), 1024);
@@ -699,7 +699,7 @@ int main(int argc, char** argv) {
   std::uint32_t cur_c = kImgC;
   for (std::size_t i = 0; i < n_conv; ++i) {
     const ConvLayer& L = layers[i];
-    SecureConv probe(scl::ops::ConvParams{
+    SecureConv probe(sharea::ops::ConvParams{
         L.in_c, cur_h, cur_w, L.out_c, L.k_h, L.k_w, L.stride, L.stride,
         L.pad, L.pad}, "ot");
     const std::uint32_t oh = probe.out_h();
@@ -744,11 +744,11 @@ int main(int argc, char** argv) {
     if (!full_mode) {
       // conv1（3->8, 3x3, s1, p1）
       {
-        SecureConv conv(scl::ops::ConvParams{
+        SecureConv conv(sharea::ops::ConvParams{
             3, ch, cw, 8, 3, 3, 1, 1, 1, 1}, "ot");
         if (conv.meta() == nullptr || conv.offline(ctx).is_err()) {
           return Result<std::vector<Share>>::err(
-              {scl::SclErrorCode::kInternal, "conv1 offline failed"});
+              {sharea::SclErrorCode::kInternal, "conv1 offline failed"});
         }
         auto y = conv_layer_step(ctx, layers[0], ch, cw, conv_w_u[0],
                                  conv_b_plain[0], true, std::move(cur),
@@ -760,10 +760,10 @@ int main(int argc, char** argv) {
       }
       // avgpool 2x2（8 通道，32->16）
       {
-        SecureAvgPool pool(scl::ops::PoolParams{8, ch, cw, 2, 2});
+        SecureAvgPool pool(sharea::ops::PoolParams{8, ch, cw, 2, 2});
         if (!pool.valid() || pool.offline(ctx).is_err()) {
           return Result<std::vector<Share>>::err(
-              {scl::SclErrorCode::kInternal, "avgpool offline failed"});
+              {sharea::SclErrorCode::kInternal, "avgpool offline failed"});
         }
         auto y = pool_step(ctx, pool, std::move(cur));
         if (y.is_err()) return Result<std::vector<Share>>::err(y.error());
@@ -776,7 +776,7 @@ int main(int argc, char** argv) {
         SecureMatMul mm({1, fc_in, kNumClasses}, "ot");
         if (mm.meta() == nullptr || mm.offline(ctx).is_err()) {
           return Result<std::vector<Share>>::err(
-              {scl::SclErrorCode::kInternal, "fc offline failed"});
+              {sharea::SclErrorCode::kInternal, "fc offline failed"});
         }
         auto y = fc_step(ctx, fc_in, kNumClasses, fc_w_u, fc_b_ref,
                          std::move(cur), mm);
@@ -784,18 +784,18 @@ int main(int argc, char** argv) {
         cur = std::move(y.value());
       }
       std::vector<Share> out;
-      out.push_back(scl::Share(std::move(cur)));
+      out.push_back(sharea::Share(std::move(cur)));
       return Result<std::vector<Share>>::ok(std::move(out));
     }
 
     // ---- 完整版 ResNet-18 ----
     // conv1 -> relu
     {
-      SecureConv conv(scl::ops::ConvParams{
+      SecureConv conv(sharea::ops::ConvParams{
           3, ch, cw, 64, 3, 3, 1, 1, 1, 1}, "ot");
       if (conv.meta() == nullptr || conv.offline(ctx).is_err()) {
         return Result<std::vector<Share>>::err(
-            {scl::SclErrorCode::kInternal, "conv1 offline failed"});
+            {sharea::SclErrorCode::kInternal, "conv1 offline failed"});
       }
       auto y = conv_layer_step(ctx, layers[0], ch, cw, conv_w_u[0],
                                conv_b_plain[0], true, std::move(cur),
@@ -829,12 +829,12 @@ int main(int argc, char** argv) {
 
         // conv1 -> relu
         {
-          SecureConv conv(scl::ops::ConvParams{
+          SecureConv conv(sharea::ops::ConvParams{
               c1.in_c, ch, cw, c1.out_c, c1.k_h, c1.k_w, c1.stride,
               c1.stride, c1.pad, c1.pad}, "ot");
           if (conv.offline(ctx).is_err()) {
             return Result<std::vector<Share>>::err(
-                {scl::SclErrorCode::kInternal, "block c1 offline failed"});
+                {sharea::SclErrorCode::kInternal, "block c1 offline failed"});
           }
           auto y = conv_layer_step(ctx, c1, ch, cw, conv_w_u[li - 3],
                                    conv_b_plain[li - 3], true,
@@ -847,12 +847,12 @@ int main(int argc, char** argv) {
 
         // conv2（无 relu——shortcut add 后才 relu）
         {
-          SecureConv conv(scl::ops::ConvParams{
+          SecureConv conv(sharea::ops::ConvParams{
               c2.in_c, ch, cw, c2.out_c, c2.k_h, c2.k_w, c2.stride,
               c2.stride, c2.pad, c2.pad}, "ot");
           if (conv.offline(ctx).is_err()) {
             return Result<std::vector<Share>>::err(
-                {scl::SclErrorCode::kInternal, "block c2 offline failed"});
+                {sharea::SclErrorCode::kInternal, "block c2 offline failed"});
           }
           auto y = conv_layer_step(ctx, c2, ch, cw, conv_w_u[li - 2],
                                    conv_b_plain[li - 2], false,
@@ -863,20 +863,20 @@ int main(int argc, char** argv) {
 
         // shortcut（identity：sc_out = block 输入份额的副本——本方份额
         // 复制合法：单方持有自己的份额，复制后仍为有效加法份额）
-        scl::SecretVec sc_payload(sc_in_vals.begin(), sc_in_vals.end());
+        sharea::SecretVec sc_payload(sc_in_vals.begin(), sc_in_vals.end());
         AdditiveShareZ64Plain sc_out(std::move(sc_payload));
         // 判断 shortcut 是否需要 1x1 conv（通道数变化或 stride 变化）
         const bool need_sc_conv =
             (sc.in_c != sc.out_c) || (sc.stride != 1);
         if (need_sc_conv) {
-          SecureConv sconv(scl::ops::ConvParams{
+          SecureConv sconv(sharea::ops::ConvParams{
               sc.in_c, kImgH, kImgW, sc.out_c, sc.k_h, sc.k_w,
               sc.stride, sc.stride, sc.pad, sc.pad}, "ot");
           // **问题**：shortcut conv 的输入是 block 输入，其 H/W 是 stage
           // 起始的 H/W——不是 kImgH/kImgW！需要追踪 block 输入的 H/W。
           // **简化**：完整版暂不支持——返回错误（缩小版已验证全链路）。
           return Result<std::vector<Share>>::err(
-              {scl::SclErrorCode::kUnsupported,
+              {sharea::SclErrorCode::kUnsupported,
                "cifar_resnet: full mode with downsample shortcut "
                "not yet implemented (H/W tracking for shortcut conv); "
                "use --mini for validated end-to-end"});
@@ -896,7 +896,7 @@ int main(int argc, char** argv) {
           SecureReLU relu(static_cast<std::uint32_t>(out_n), "fss");
           if (relu.offline(ctx).is_err()) {
             return Result<std::vector<Share>>::err(
-                {scl::SclErrorCode::kInternal, "block relu offline failed"});
+                {sharea::SclErrorCode::kInternal, "block relu offline failed"});
           }
           std::vector<InputArg> rargs;
           rargs.push_back(InputArg::from_share(Share(std::move(cur))));
@@ -913,10 +913,10 @@ int main(int argc, char** argv) {
 
     // avgpool 4x4
     {
-      SecureAvgPool pool(scl::ops::PoolParams{cur_c, ch, cw, 4, 4});
+      SecureAvgPool pool(sharea::ops::PoolParams{cur_c, ch, cw, 4, 4});
       if (!pool.valid() || pool.offline(ctx).is_err()) {
         return Result<std::vector<Share>>::err(
-            {scl::SclErrorCode::kInternal, "avgpool4x4 offline failed"});
+            {sharea::SclErrorCode::kInternal, "avgpool4x4 offline failed"});
       }
       auto y = pool_step(ctx, pool, std::move(cur));
       if (y.is_err()) return Result<std::vector<Share>>::err(y.error());
@@ -930,7 +930,7 @@ int main(int argc, char** argv) {
       SecureMatMul mm({1, fc_in, kNumClasses}, "ot");
       if (mm.meta() == nullptr || mm.offline(ctx).is_err()) {
         return Result<std::vector<Share>>::err(
-            {scl::SclErrorCode::kInternal, "fc offline failed"});
+            {sharea::SclErrorCode::kInternal, "fc offline failed"});
       }
       auto y = fc_step(ctx, fc_in, kNumClasses, fc_w_u, fc_b_ref,
                        std::move(cur), mm);
@@ -939,11 +939,11 @@ int main(int argc, char** argv) {
     }
 
     std::vector<Share> out;
-    out.push_back(scl::Share(std::move(cur)));
+    out.push_back(sharea::Share(std::move(cur)));
     return Result<std::vector<Share>>::ok(std::move(out));
   };
 
-  scl::test::sim::run_pair_collect(
+  sharea::test::sim::run_pair_collect(
       &logits0, &logits1, sim.ctx0(), sim.ctx1(),
       [&](PartyCtx& ctx) { return chain(ctx, std::move(x_s.first)); },
       [&](PartyCtx& ctx) { return chain(ctx, std::move(x_s.second)); });

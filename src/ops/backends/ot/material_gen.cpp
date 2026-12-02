@@ -7,12 +7,12 @@
 #include "ops/backends/ot/embedding_ot.h"  // embedding_rmask_*（Embedding r-mask 物料契约）
 #include "share/triple.h"  // triple_shape/triple_matmul_shape（物料契约）
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 namespace {
 
 // 份额化追加（dealer 视角：随机值 -> 两半追加；<v>_0 = mask、<v>_1 = v − mask）。
-void share_split_append(scl::crypto::prg::Prg& prg, const std::uint64_t* v,
+void share_split_append(sharea::crypto::prg::Prg& prg, const std::uint64_t* v,
                         std::size_t n, SecretVec& out0, SecretVec& out1) {
   SecretVec mask(n);
   prg.fill(mask.data(), n);
@@ -33,7 +33,7 @@ MaterialHandle make_handle(const Shape& shape, SecretVec&& data) {
 }  // namespace
 
 std::pair<MaterialHandle, MaterialHandle> make_triple_pair(
-    scl::crypto::prg::Prg& prg, std::size_t n) {
+    sharea::crypto::prg::Prg& prg, std::size_t n) {
   // A/B 明文（SecretVec：dealer 视角的随机秘密，出函数前全部份额化）。
   SecretVec a(n), b(n);
   prg.fill(a.data(), n);
@@ -54,8 +54,8 @@ std::pair<MaterialHandle, MaterialHandle> make_triple_pair(
   share_split_append(prg, b.data(), n, out0, out1);
   share_split_append(prg, c.data(), n, out0, out1);
 
-  return {make_handle(scl::share::triple_shape(n), std::move(out0)),
-          make_handle(scl::share::triple_shape(n), std::move(out1))};
+  return {make_handle(sharea::share::triple_shape(n), std::move(out0)),
+          make_handle(sharea::share::triple_shape(n), std::move(out1))};
 }
 
 // 生成一对 Embedding r-mask 物料份额（M3-6.4-1；契约见 embedding_ot.h/cpp
@@ -66,7 +66,7 @@ std::pair<MaterialHandle, MaterialHandle> make_triple_pair(
 // dealer 式两半：调用方（sim/部署）分别入两方池；**每份一次性**（λ 重用
 // 跨调用联立可解行选择差分——embedding_ot.h 安全前提）。
 std::pair<MaterialHandle, MaterialHandle> make_embedding_material_pair(
-    scl::crypto::prg::Prg& prg, std::uint32_t rows) {
+    sharea::crypto::prg::Prg& prg, std::uint32_t rows) {
   // λ 明文（dealer 秘密：one-hot(r)）。
   SecretVec lambda(rows);
   std::uint64_t raw = 0;
@@ -89,7 +89,7 @@ std::pair<MaterialHandle, MaterialHandle> make_embedding_material_pair(
 }
 
 std::pair<MaterialHandle, MaterialHandle> make_triple_matmul(
-    scl::crypto::prg::Prg& prg, std::uint32_t m, std::uint32_t k, std::uint32_t n) {
+    sharea::crypto::prg::Prg& prg, std::uint32_t m, std::uint32_t k, std::uint32_t n) {
   const std::size_t mk = static_cast<std::size_t>(m) * k;
   const std::size_t kn = static_cast<std::size_t>(k) * n;
   const std::size_t mn = static_cast<std::size_t>(m) * n;
@@ -119,8 +119,8 @@ std::pair<MaterialHandle, MaterialHandle> make_triple_matmul(
   share_split_append(prg, b.data(), kn, out0, out1);
   share_split_append(prg, c.data(), mn, out0, out1);
 
-  return {make_handle(scl::share::triple_matmul_shape(m, k, n), std::move(out0)),
-          make_handle(scl::share::triple_matmul_shape(m, k, n), std::move(out1))};
+  return {make_handle(sharea::share::triple_matmul_shape(m, k, n), std::move(out0)),
+          make_handle(sharea::share::triple_matmul_shape(m, k, n), std::move(out1))};
 }
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends

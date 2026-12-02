@@ -42,20 +42,20 @@
 #include "ops/backends/fss/relu_fss.h"
 #include "ops/backends/ot/matmul_ot.h"
 
-using namespace scl;
-using scl::ops::SecureMatMul;
-using scl::ops::SecureReLU;
-using scl::test::sim::SimPair;
+using namespace sharea;
+using sharea::ops::SecureMatMul;
+using sharea::ops::SecureReLU;
+using sharea::test::sim::SimPair;
 
 namespace {
 
 [[maybe_unused]] const volatile bool scl_tu_anchor_matmul_ot = [] {
-  scl::ops::backends::MatMulOtBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::MatMulOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 [[maybe_unused]] const volatile bool scl_tu_anchor_relu_fss = [] {
-  scl::ops::backends::ReluFssBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::ReluFssBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 
 // fc 子链维度（标准 LeNet fc）。
@@ -138,15 +138,15 @@ Result<AdditiveShareZ64Plain> fc_one_layer(
     AdditiveShareZ64Plain&& cur, SecureMatMul& mm, SecureReLU* relu) {
   // W 份额拆分（mask 公开——(x+mask, −mask) 对中单独知 mask 不构成 reveal；
   // 本方半选择：party_id 0 = first、1 = second——双方各持各的份额）。
-  auto w_s = scl::split_secret<Z64, Plain>(w_u.data(), w_mask.data(),
+  auto w_s = sharea::split_secret<Z64, Plain>(w_u.data(), w_mask.data(),
                                            static_cast<std::size_t>(k_in) * n_out);
   AdditiveShareZ64Plain w_half =
       ctx.party_id() == 0 ? std::move(w_s.first) : std::move(w_s.second);
 
   // 1) matmul（Beaver：环积 = 原始积，含 2^(2s) 增幅——由 trunc 收回）。
-  std::vector<scl::InputArg> args;
-  args.push_back(scl::InputArg::from_share(scl::Share(std::move(cur))));
-  args.push_back(scl::InputArg::from_share(scl::Share(std::move(w_half))));
+  std::vector<sharea::InputArg> args;
+  args.push_back(sharea::InputArg::from_share(sharea::Share(std::move(cur))));
+  args.push_back(sharea::InputArg::from_share(sharea::Share(std::move(w_half))));
   auto prod = mm.online(ctx, std::move(args));
   if (prod.is_err()) {
     return Result<AdditiveShareZ64Plain>::err(prod.error());
@@ -158,7 +158,7 @@ Result<AdditiveShareZ64Plain> fc_one_layer(
 
   // 2) trunc（>>s：受限域 ρ 物料在 headroom 域内精确）。
   auto trunced =
-      scl::share::trunc_share(prod_share.value(), kScale, ctx.party(), ctx.pool());
+      sharea::share::trunc_share(prod_share.value(), kScale, ctx.party(), ctx.pool());
   if (trunced.is_err()) {
     return Result<AdditiveShareZ64Plain>::err(trunced.error());
   }
@@ -183,7 +183,7 @@ Result<AdditiveShareZ64Plain> fc_one_layer(
         cur_vals[static_cast<std::size_t>(r) * n_out + j] += bias_share[j];
       }
     }
-    scl::SecretVec payload(cur_vals.begin(), cur_vals.end());
+    sharea::SecretVec payload(cur_vals.begin(), cur_vals.end());
     trunced.value().rebind(std::move(payload));
   }
 
@@ -191,9 +191,9 @@ Result<AdditiveShareZ64Plain> fc_one_layer(
   if (!with_relu) {
     return Result<AdditiveShareZ64Plain>::ok(std::move(trunced.value()));
   }
-  std::vector<scl::InputArg> rargs;
+  std::vector<sharea::InputArg> rargs;
   rargs.push_back(
-      scl::InputArg::from_share(scl::Share(std::move(trunced.value()))));
+      sharea::InputArg::from_share(sharea::Share(std::move(trunced.value()))));
   auto relu_out = relu->online(ctx, std::move(rargs));
   if (relu_out.is_err()) {
     return Result<AdditiveShareZ64Plain>::err(relu_out.error());
@@ -231,7 +231,7 @@ int main(int argc, char** argv) {
     x_u[i] = static_cast<std::uint64_t>(data.images[i]);
     x_mask[i] = 0x9E3779B97F4A7C15ULL * (i + 1);
   }
-  auto x_s = scl::split_secret<Z64, Plain>(x_u.data(), x_mask.data(), x_u.size());
+  auto x_s = sharea::split_secret<Z64, Plain>(x_u.data(), x_mask.data(), x_u.size());
 
   // ---- SimPair + 物料预备（每层 triple/trunc/relu ×1；batch=10 共 3 层）----
   SimPair sim(kScale);
@@ -278,12 +278,12 @@ int main(int argc, char** argv) {
     SecureMatMul mm3({kBatch, kFc2Out, kFc3Out}, "ot");
     if (mm1.meta() == nullptr || mm2.meta() == nullptr || mm3.meta() == nullptr) {
       return Result<std::vector<Share>>::err(
-          {scl::SclErrorCode::kUnsupported, "mnist_lenet: backend not bound"});
+          {sharea::SclErrorCode::kUnsupported, "mnist_lenet: backend not bound"});
     }
     if (mm1.offline(ctx).is_err() || mm2.offline(ctx).is_err() ||
         mm3.offline(ctx).is_err()) {
       return Result<std::vector<Share>>::err(
-          {scl::SclErrorCode::kInternal, "mnist_lenet: offline failed"});
+          {sharea::SclErrorCode::kInternal, "mnist_lenet: offline failed"});
     }
 
     auto h1 = fc_one_layer(ctx, kFlat, kFc1Out, w1_u, w1_mask, data.b1,
@@ -303,10 +303,10 @@ int main(int argc, char** argv) {
       return Result<std::vector<Share>>::err(h3.error());
     }
     std::vector<Share> out;
-    out.push_back(scl::Share(std::move(h3.value())));
+    out.push_back(sharea::Share(std::move(h3.value())));
     return Result<std::vector<Share>>::ok(std::move(out));
   };
-  scl::test::sim::run_pair_collect(
+  sharea::test::sim::run_pair_collect(
       &logits0, &logits1, sim.ctx0(), sim.ctx1(),
       [&](PartyCtx& ctx) { return chain(ctx, std::move(x_s.first)); },
       [&](PartyCtx& ctx) { return chain(ctx, std::move(x_s.second)); });

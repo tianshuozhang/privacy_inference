@@ -30,10 +30,10 @@
 #include "share/truncation.h"
 #include "utils/result.h"
 
-using scl::Buffer;
-using scl::IChannel;
-using scl::Result;
-using scl::Status;
+using sharea::Buffer;
+using sharea::IChannel;
+using sharea::Result;
+using sharea::Status;
 
 namespace {
 
@@ -100,7 +100,7 @@ constexpr int kScale = 14;
 // party 进程体：role=0 发送方（发 x 份额），role=1 接收方（回和）。
 // 返回 0 正常。
 int party_body(int fd, int role) {
-  scl::TcpChannel ch(fd);
+  sharea::TcpChannel ch(fd);
   if (role == 0) {
     // 发送 kValues 个 [0, 2^40) 随机定点值的份额（固定种子可复现）。
     std::mt19937_64 rng(42);

@@ -11,7 +11,7 @@
 #include "runtime/channel.h"
 #include "share/triple.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 namespace {
 
@@ -47,7 +47,7 @@ struct ReluLayout {
 
   explicit ReluLayout(std::size_t n_)
       : n(n_),
-        key_words(scl::crypto::fss::dcf_key_words()),
+        key_words(sharea::crypto::fss::dcf_key_words()),
         base_r(0),
         base_wrap(n_),
         base_a(2 * n_),
@@ -83,7 +83,7 @@ Status ReluFssBackend::offline(PartyCtx& ctx, MaterialPool& pool) {
   Shape sh;
   sh.dims[0] = static_cast<std::uint32_t>(layout.total);
   sh.ndim = 1;
-  (void)pool.stock(scl::share::triple_material_type(), sh);
+  (void)pool.stock(sharea::share::triple_material_type(), sh);
   return Status::ok();
 }
 
@@ -107,7 +107,7 @@ Result<std::vector<Share>> ReluFssBackend::online(PartyCtx& ctx, const InputArg*
   Shape mat_shape;
   mat_shape.dims[0] = static_cast<std::uint32_t>(layout.total);
   mat_shape.ndim = 1;
-  auto material = ctx.pool().acquire(scl::share::triple_material_type(), mat_shape);
+  auto material = ctx.pool().acquire(sharea::share::triple_material_type(), mat_shape);
   if (material.is_err()) {
     return Result<std::vector<Share>>::err(material.error());
   }
@@ -160,13 +160,13 @@ Result<std::vector<Share>> ReluFssBackend::online(PartyCtx& ctx, const InputArg*
     BatchCtx bctx{mat.data(), key_base, layout.key_words, w.data(),
                   d_share.data(), mat.data() + layout.base_wrap, is_p0};
     auto batch_fn = [](void* bctx_ptr, std::size_t begin, std::size_t end,
-                       scl::crypto::prg::Prg&) {
+                       sharea::crypto::prg::Prg&) {
       const auto* bc = static_cast<BatchCtx*>(bctx_ptr);
       for (std::size_t i = begin; i < end; ++i) {
         const std::uint64_t* k1_words = bc->mat_data + bc->key_base + i * 2 * bc->key_words;
         const std::uint64_t* k2_words = k1_words + bc->key_words;
-        const std::uint64_t e1 = scl::crypto::fss::dcf_eval_words(k1_words, bc->w[i]);
-        const std::uint64_t e2 = scl::crypto::fss::dcf_eval_words(k2_words, bc->w[i]);
+        const std::uint64_t e1 = sharea::crypto::fss::dcf_eval_words(k1_words, bc->w[i]);
+        const std::uint64_t e2 = sharea::crypto::fss::dcf_eval_words(k2_words, bc->w[i]);
         if (bc->is_p0) {
           bc->d_share[i] = e1 - e2 + bc->wrap_data[i];
         } else {
@@ -238,7 +238,7 @@ BackendMeta ReluFssBackend::meta() const {
   return m;
 }
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
 // ---- 静态注册（coding-standard §4.7：SCL_REGISTER_BACKEND 只在 .cpp）----
-SCL_REGISTER_BACKEND("relu", "fss", ::scl::ops::backends::ReluFssBackend)
+SCL_REGISTER_BACKEND("relu", "fss", ::sharea::ops::backends::ReluFssBackend)

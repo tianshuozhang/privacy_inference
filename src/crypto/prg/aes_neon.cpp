@@ -24,7 +24,7 @@
 
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::prg {
+namespace sharea::crypto::prg {
 
 namespace {
 
@@ -133,6 +133,6 @@ void aes128_ctr_xor_neon(const Aes128RoundKeys& rk, const std::uint8_t counter[k
 // aarch64：单块后端 = NEON CE（DCF 等逐块消费方经 select_block_backend 分发）。
 AesBlockFn select_block_backend() noexcept { return aes128_encrypt_block_neon; }
 
-}  // namespace scl::crypto::prg
+}  // namespace sharea::crypto::prg
 
 #endif  // __aarch64__

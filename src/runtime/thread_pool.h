@@ -10,15 +10,15 @@
 // - 固定 worker 数（构造定死，无动态扩缩——M1/M2 线程模型不需要）；
 // - 任务队列：mutex + condvar（不引第三方）；
 // - par_for(n, f, ctx)：分块并行，块边界对齐缓存行（§6.3：多线程写相邻
-//   元素段必须对齐分块；对齐单位 scl::kCachelineSize，aarch64 取 128）；
+//   元素段必须对齐分块；对齐单位 sharea::kCachelineSize，aarch64 取 128）；
 // - 每 worker 独立 Prg（derive_child 域分片；禁止共享 CTR 状态，§6.1）；
 // - 析构 join（不 detach）。
 //
 // 随机性说明：worker 的随机性来自 crypto/prg 的 Prg（runtime 依赖 crypto/prg
 // 是主文档 §5.1 分层图明确允许的向下依赖——"runtime 依赖 crypto/prg（仅基础件）
 // + registry"）；任务 f 可经 worker_prg 参数取本 worker 的独立 Prg。
-#ifndef SCL_RUNTIME_THREAD_POOL_H_
-#define SCL_RUNTIME_THREAD_POOL_H_
+#ifndef SHAREA_RUNTIME_THREAD_POOL_H_
+#define SHAREA_RUNTIME_THREAD_POOL_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -27,7 +27,7 @@
 
 #include "crypto/prg/prg.h"
 
-namespace scl {
+namespace sharea {
 
 // 缓存行大小（伪共享对齐单位，coding-standard §6.3）：
 // aarch64（含 Apple Silicon）128 字节伪共享粒度；x86 64。按平台取值。
@@ -40,7 +40,7 @@ inline constexpr std::size_t kCachelineSize = 64;
 // 并行任务体：参数 (ctx, begin, end, worker_prg)——[begin,end) 半开区间；
 // worker_prg 为执行线程的独立 Prg（域分片，流不重叠）。
 using ParForFn = void (*)(void* ctx, std::size_t begin, std::size_t end,
-                          scl::crypto::prg::Prg& worker_prg);
+                          sharea::crypto::prg::Prg& worker_prg);
 
 // 库唯一线程池（coding-standard §6.1）。
 class ThreadPool {
@@ -79,6 +79,6 @@ class ThreadPool {
   std::vector<std::thread> m_workers;
 };
 
-}  // namespace scl
+}  // namespace sharea
 
-#endif  // SCL_RUNTIME_THREAD_POOL_H_
+#endif  // SHAREA_RUNTIME_THREAD_POOL_H_

@@ -9,8 +9,8 @@
 //   （SecureZeroAllocator，coding-standard §4.2：裸 std::vector<uint64_t> 禁止
 //   存秘密）；预留 MAC 字段（机制三注释，M4 替换为完整认证结构）；
 // - IMaterialSource：物料来源抽象（本地生成/TEE/文件/网络）。
-#ifndef SCL_REGISTRY_MATERIAL_H_
-#define SCL_REGISTRY_MATERIAL_H_
+#ifndef SHAREA_REGISTRY_MATERIAL_H_
+#define SHAREA_REGISTRY_MATERIAL_H_
 
 #include <cstdint>
 #include <string_view>
@@ -19,7 +19,7 @@
 #include "utils/result.h"
 #include "utils/secure_wipe.h"
 
-namespace scl {
+namespace sharea {
 
 // 物料类型 id：uint32_t，由注册方声明（development-plan.md §5.3 机制三）。
 // 语义归属注册方（如 crypto/fss 注册 "fss.dcf.key"）；runtime 只管池化/调度/计量。
@@ -101,6 +101,6 @@ class IMaterialSource {
   virtual Result<MaterialHandle> acquire(MaterialTypeId type, const Shape& shape) = 0;
 };
 
-}  // namespace scl
+}  // namespace sharea
 
-#endif  // SCL_REGISTRY_MATERIAL_H_
+#endif  // SHAREA_REGISTRY_MATERIAL_H_

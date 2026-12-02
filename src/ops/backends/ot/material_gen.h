@@ -8,8 +8,8 @@
 // 生成必然 dealer/交互式（双方独立 PRG 无法生成一致秘密 A），M2 替换为
 // IKNP-based 交互式生成（本接口/在线协议/物料布局三不变——"ot" 后端名
 // 完整语义的落地路径）。
-#ifndef SCL_OPS_BACKENDS_OT_MATERIAL_GEN_H_
-#define SCL_OPS_BACKENDS_OT_MATERIAL_GEN_H_
+#ifndef SHAREA_OPS_BACKENDS_OT_MATERIAL_GEN_H_
+#define SHAREA_OPS_BACKENDS_OT_MATERIAL_GEN_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -19,23 +19,23 @@
 #include "registry/material.h"
 #include "utils/secure_wipe.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 // 生成一对逐元素 triple 物料份额（契约见 share/triple.h；dealer 式两半）。
 // n：标量 triple 组数。
 std::pair<MaterialHandle, MaterialHandle> make_triple_pair(
-    scl::crypto::prg::Prg& prg, std::size_t n);
+    sharea::crypto::prg::Prg& prg, std::size_t n);
 
 // 生成一对矩阵 triple 物料份额（C = A·B 矩阵积；[A(MK); B(KN); C(MN)] 行主序）。
 std::pair<MaterialHandle, MaterialHandle> make_triple_matmul(
-    scl::crypto::prg::Prg& prg, std::uint32_t m, std::uint32_t k, std::uint32_t n);
+    sharea::crypto::prg::Prg& prg, std::uint32_t m, std::uint32_t k, std::uint32_t n);
 
 // 生成一对 Embedding r-mask 物料份额（M3-6.4-1；契约见 embedding_ot.h——
 // shape=(rows,)，data = <λ>_本方（λ = one-hot(r)，r ∈ [0, rows) 近似均匀
 // 采样（测试域声明）；**每份一次性**——重用即泄漏）。dealer 式两半。
 std::pair<MaterialHandle, MaterialHandle> make_embedding_material_pair(
-    scl::crypto::prg::Prg& prg, std::uint32_t rows);
+    sharea::crypto::prg::Prg& prg, std::uint32_t rows);
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
-#endif  // SCL_OPS_BACKENDS_OT_MATERIAL_GEN_H_
+#endif  // SHAREA_OPS_BACKENDS_OT_MATERIAL_GEN_H_

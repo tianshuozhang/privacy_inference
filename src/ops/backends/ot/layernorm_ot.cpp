@@ -12,11 +12,11 @@
 #include "runtime/channel.h"
 #include "share/triple.h"
 #include "share/truncation.h"
-#define SCL_TRYN2(decl, expr) auto scl_try_result_2_ = (expr); if (scl_try_result_2_.is_err()) { return ::scl::scl_try_detail::forward_err(scl_try_result_2_.error()); } decl = std::move(scl_try_result_2_).value()
-#define SCL_TRYN3(decl, expr) auto scl_try_result_3_ = (expr); if (scl_try_result_3_.is_err()) { return ::scl::scl_try_detail::forward_err(scl_try_result_3_.error()); } decl = std::move(scl_try_result_3_).value()
+#define SCL_TRYN2(decl, expr) auto scl_try_result_2_ = (expr); if (scl_try_result_2_.is_err()) { return ::sharea::scl_try_detail::forward_err(scl_try_result_2_.error()); } decl = std::move(scl_try_result_2_).value()
+#define SCL_TRYN3(decl, expr) auto scl_try_result_3_ = (expr); if (scl_try_result_3_.is_err()) { return ::sharea::scl_try_detail::forward_err(scl_try_result_3_.error()); } decl = std::move(scl_try_result_3_).value()
 
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 namespace {
 
@@ -55,8 +55,8 @@ SecretVec scalar_vec(std::uint64_t v) {
 // 对齐 matmul_ot 的定点语义）。
 Result<SecretVec> beaver_mul_vec(const std::uint64_t* a, const std::uint64_t* b,
                                  std::size_t an, PartyCtx& ctx, MaterialPool& pool) {
-  auto material = pool.acquire(scl::share::triple_material_type(),
-                               scl::share::triple_shape(an));
+  auto material = pool.acquire(sharea::share::triple_material_type(),
+                               sharea::share::triple_shape(an));
   if (material.is_err()) {
     return Result<SecretVec>::err(material.error());
   }
@@ -163,7 +163,7 @@ Result<std::uint64_t> beaver_mul_slot(const std::uint64_t* a, const std::uint64_
 // trunc_share 的单标量便捷封装（份额化 + 截断 + 取首元素）。
 Result<std::uint64_t> trunc_scalar(std::uint64_t raw, unsigned s, PartyCtx& ctx) {
   AdditiveShareZ64Plain in(scalar_vec(raw));
-  SCL_TRY(auto out, scl::share::trunc_share(in, s, ctx.party(), ctx.pool()));
+  SCL_TRY(auto out, sharea::share::trunc_share(in, s, ctx.party(), ctx.pool()));
   return Result<std::uint64_t>::ok(out[0]);
 }
 
@@ -202,12 +202,12 @@ Status LayerNormOtBackend::offline(PartyCtx& ctx, MaterialPool& pool) {
   tscn.dims[0] = static_cast<std::uint32_t>(n);  tscn.ndim = 1;  // trunc(s) 的 2 份 shape(n)（p/q）
   ts2s1.dims[0] = 1;  ts2s1.ndim = 1;  // trunc(2s) 的 10 份 shape(1)（每轮 u）
   ts1.dims[0] = 1;     ts1.ndim = 1;    // trunc(1) 的 10 份 shape(1)（每轮 h）
-  (void)pool.stock(scl::share::triple_material_type(), scl::share::triple_shape(n));
-  (void)pool.stock(scl::share::triple_material_type(), scl::share::triple_shape(kGoldSlots));
-  (void)pool.stock(scl::share::trunc_material_type(m_scale), tsc1);
-  (void)pool.stock(scl::share::trunc_material_type(m_scale), tscn);
-  (void)pool.stock(scl::share::trunc_material_type(2 * m_scale), ts2s1);
-  (void)pool.stock(scl::share::trunc_material_type(1), ts1);
+  (void)pool.stock(sharea::share::triple_material_type(), sharea::share::triple_shape(n));
+  (void)pool.stock(sharea::share::triple_material_type(), sharea::share::triple_shape(kGoldSlots));
+  (void)pool.stock(sharea::share::trunc_material_type(m_scale), tsc1);
+  (void)pool.stock(sharea::share::trunc_material_type(m_scale), tscn);
+  (void)pool.stock(sharea::share::trunc_material_type(2 * m_scale), ts2s1);
+  (void)pool.stock(sharea::share::trunc_material_type(1), ts1);
   return Status::ok();
 }
 
@@ -326,8 +326,8 @@ Result<std::vector<Share>> LayerNormOtBackend::online(PartyCtx& ctx, const Input
   // ============ 阶段 D：Goldschmidt z → 1/σ（k = 10 轮，头注精度域声明） ============
   // 物料：单份 triple_shape(31)（[A(31); B(31); C(31)] 标量 triple 槽——头注
   // 账单：10 轮 × 3 槽 + σ 终乘 1 槽）。
-  auto gold_acquire = ctx.pool().acquire(scl::share::triple_material_type(),
-                                         scl::share::triple_shape(kGoldSlots));
+  auto gold_acquire = ctx.pool().acquire(sharea::share::triple_material_type(),
+                                         sharea::share::triple_shape(kGoldSlots));
   if (gold_acquire.is_err()) {
     return Result<std::vector<Share>>::err(gold_acquire.error());
   }
@@ -378,7 +378,7 @@ Result<std::vector<Share>> LayerNormOtBackend::online(PartyCtx& ctx, const Input
       g_vec[0] = base;
     }
     AdditiveShareZ64Plain g_share(std::move(g_vec));
-    auto h_tr = scl::share::trunc_share(g_share, 1, ctx.party(), ctx.pool());
+    auto h_tr = sharea::share::trunc_share(g_share, 1, ctx.party(), ctx.pool());
     if (h_tr.is_err()) {
       return Result<std::vector<Share>>::err(h_tr.error());
     }
@@ -422,7 +422,7 @@ Result<std::vector<Share>> LayerNormOtBackend::online(PartyCtx& ctx, const Input
     return Result<std::vector<Share>>::err(p_mul.error());
   }
   AdditiveShareZ64Plain p_q(std::move(p_mul.value()));
-  auto p_tr = scl::share::trunc_share(p_q, s, ctx.party(), ctx.pool());
+  auto p_tr = sharea::share::trunc_share(p_q, s, ctx.party(), ctx.pool());
   if (p_tr.is_err()) {
     return Result<std::vector<Share>>::err(p_tr.error());
   }
@@ -436,7 +436,7 @@ Result<std::vector<Share>> LayerNormOtBackend::online(PartyCtx& ctx, const Input
     return Result<std::vector<Share>>::err(q_mul.error());
   }
   AdditiveShareZ64Plain q_q(std::move(q_mul.value()));
-  auto q_tr = scl::share::trunc_share(q_q, s, ctx.party(), ctx.pool());
+  auto q_tr = sharea::share::trunc_share(q_q, s, ctx.party(), ctx.pool());
   if (q_tr.is_err()) {
     return Result<std::vector<Share>>::err(q_tr.error());
   }
@@ -471,7 +471,7 @@ BackendMeta LayerNormOtBackend::meta() const {
   return m;
 }
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
 // ---- 静态注册（coding-standard §4.7：SCL_REGISTER_BACKEND 只在 .cpp）----
-SCL_REGISTER_BACKEND("layernorm", "ot", ::scl::ops::backends::LayerNormOtBackend)
+SCL_REGISTER_BACKEND("layernorm", "ot", ::sharea::ops::backends::LayerNormOtBackend)

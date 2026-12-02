@@ -50,8 +50,8 @@
 // daBit 提取时 c 只用第 k 位（其他位泄露是 edBits 已知面——完整 edBits 用
 // 级联提取避免，M2 简化如实报告）。与概率截断受限域泄露 s 位+~1bit 对比：
 // edBits 截断只用高 64-s 位的提取（低 s 位不提取），零泄露。
-#ifndef SCL_SHARE_CONVERT_H_
-#define SCL_SHARE_CONVERT_H_
+#ifndef SHAREA_SHARE_CONVERT_H_
+#define SHAREA_SHARE_CONVERT_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -63,7 +63,7 @@
 #include "share/boolean.h"
 #include "utils/result.h"
 
-namespace scl::share {
+namespace sharea::share {
 
 // daBit 物料类型注册名（完整 MaterialTypeId 经 dabit_material_type() 幂等注册）。
 inline constexpr const char* kDaBitMaterialName = "share.dabit";
@@ -102,6 +102,6 @@ inline Shape make_dabit_shape(std::size_t n) noexcept {
 [[nodiscard]] Result<AdditiveShare<Z64, Plain>> b2a(
     const BooleanSharePlain& in, Party& party, MaterialPool& pool);
 
-}  // namespace scl::share
+}  // namespace sharea::share
 
-#endif  // SCL_SHARE_CONVERT_H_
+#endif  // SHAREA_SHARE_CONVERT_H_

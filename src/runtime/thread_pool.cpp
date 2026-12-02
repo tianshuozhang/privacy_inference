@@ -22,7 +22,7 @@
 #include <utility>
 #include <vector>
 
-namespace scl {
+namespace sharea {
 
 namespace {
 
@@ -59,7 +59,7 @@ struct ThreadPool::PoolState {
 
 // PRG 槽位（每 worker 一个独立 Prg；alignas 伪共享隔离，§6.3）。
 struct alignas(kCachelineSize) ThreadPool::WorkerSlot {
-  scl::crypto::prg::Prg prg;
+  sharea::crypto::prg::Prg prg;
 };
 
 // aligned new 管理的槽位数组（WorkerSlot 含非平凡 Prg，逐个构造/析构）。
@@ -223,4 +223,4 @@ void ThreadPool::worker_loop(std::size_t worker_index) {
   }
 }
 
-}  // namespace scl
+}  // namespace sharea

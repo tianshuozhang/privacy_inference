@@ -56,8 +56,8 @@
 // 注册：SCL_REGISTER_BACKEND("embedding", "ot", ...)（cpp 尾）；
 // meta：SecurityLevel = kSemiHonest、auth_compat = kPlain。
 // VerifySession：online 首尾 begin/finish_online 透传（M4 校验注入点）。
-#ifndef SCL_OPS_BACKENDS_OT_EMBEDDING_OT_H_
-#define SCL_OPS_BACKENDS_OT_EMBEDDING_OT_H_
+#ifndef SHAREA_OPS_BACKENDS_OT_EMBEDDING_OT_H_
+#define SHAREA_OPS_BACKENDS_OT_EMBEDDING_OT_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -69,7 +69,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 // Embedding 物料类型注册名（一次性 one-hot 掩码份额物料；
 // shape = (rows,)：data = <λ>_本方——语义/正确性推导见上"协议定稿"节）。
@@ -77,11 +77,11 @@ inline constexpr const char* kEmbeddingRmaskMaterialName = "ops.embedding.rmask"
 
 // Embedding r-mask 物料类型 id（幂等注册；定义在本后端 .cpp——对齐
 // trunc_material_type 的 cpp 定义模式）。
-scl::MaterialTypeId embedding_rmask_material_type();
+sharea::MaterialTypeId embedding_rmask_material_type();
 
 // Embedding r-mask 物料 shape（rows words；rows 为词表行数）。
-inline scl::Shape embedding_rmask_shape(std::uint32_t rows) noexcept {
-  scl::Shape sh;
+inline sharea::Shape embedding_rmask_shape(std::uint32_t rows) noexcept {
+  sharea::Shape sh;
   sh.dims[0] = rows;
   sh.ndim = 1;
   return sh;
@@ -124,6 +124,6 @@ class EmbeddingOtBackend final : public IBackendKernel {
   VerifySession m_verify;
 };
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
-#endif  // SCL_OPS_BACKENDS_OT_EMBEDDING_OT_H_
+#endif  // SHAREA_OPS_BACKENDS_OT_EMBEDDING_OT_H_

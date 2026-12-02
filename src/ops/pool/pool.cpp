@@ -17,7 +17,7 @@
 #include "share/arithmetic.h"
 #include "share/truncation.h"
 
-namespace scl::ops {
+namespace sharea::ops {
 
 namespace {
 
@@ -73,7 +73,7 @@ Status SecureAvgPool::offline(PartyCtx& ctx) {
   if (std::has_single_bit(m_k)) {
     return Status::ok();
   }
-  (void)ctx.pool().stock(scl::share::trunc_material_type(ctx.scale()),
+  (void)ctx.pool().stock(sharea::share::trunc_material_type(ctx.scale()),
                          [&] {
                            Shape sh;
                            sh.dims[0] = static_cast<std::uint32_t>(
@@ -106,9 +106,9 @@ Result<std::vector<Share>> SecureAvgPool::online(PartyCtx& ctx,
   //    SecretVec（§4.2）。
   const std::size_t out_n = static_cast<std::size_t>(m_params.channels) * m_out_h *
                             m_out_w;
-  scl::SecretVec sum(out_n);
+  sharea::SecretVec sum(out_n);
   pool_sum(args[0].share.data(), m_params, m_out_h, m_out_w, sum.data());
-  scl::AdditiveShareZ64Plain sum_share(std::move(sum));
+  sharea::AdditiveShareZ64Plain sum_share(std::move(sum));
 
   // 2) 除以 k（两条路径均经 trunc 协议——份额不能单方右移：低位是两方
   //    份额之和，单方右移丢失进位；只有公开值才能直接右移）：
@@ -119,7 +119,7 @@ Result<std::vector<Share>> SecureAvgPool::online(PartyCtx& ctx,
   //        精度推导；pool.h 头注路径 2）。
   // scaled：除法缩放后的份额（2a 路径 = sum_share 的 move 复用；2b 路径
   // = scale 产出的新份额——两路径统一对象名，移动语义无拷贝）。
-  scl::AdditiveShareZ64Plain scaled(std::move(sum_share));
+  sharea::AdditiveShareZ64Plain scaled(std::move(sum_share));
   unsigned trunc_bits = 0;
   if (std::has_single_bit(m_k)) {
     trunc_bits = static_cast<unsigned>(std::countr_zero(m_k));  // log2(k)
@@ -135,17 +135,17 @@ Result<std::vector<Share>> SecureAvgPool::online(PartyCtx& ctx,
   if (trunc_bits == 0) {
     std::vector<Share> out;
     out.reserve(1);
-    out.push_back(scl::Share(std::move(scaled)));
+    out.push_back(sharea::Share(std::move(scaled)));
     return Result<std::vector<Share>>::ok(std::move(out));
   }
-  auto trunced = scl::share::trunc_share(scaled, trunc_bits, ctx.party(), ctx.pool());
+  auto trunced = sharea::share::trunc_share(scaled, trunc_bits, ctx.party(), ctx.pool());
   if (trunced.is_err()) {
     return Result<std::vector<Share>>::err(trunced.error());
   }
   std::vector<Share> out;
   out.reserve(1);
-  out.push_back(scl::Share(std::move(trunced).value()));
+  out.push_back(sharea::Share(std::move(trunced).value()));
   return Result<std::vector<Share>>::ok(std::move(out));
 }
 
-}  // namespace scl::ops
+}  // namespace sharea::ops

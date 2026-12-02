@@ -3,7 +3,7 @@
 
 #include <utility>
 
-namespace scl {
+namespace sharea {
 
 namespace {
 
@@ -40,4 +40,4 @@ std::unique_ptr<Party> make_party(Role role, IChannel& channel,
   return std::unique_ptr<Party>(new Party(role, channel, shared_pool, 0));
 }
 
-}  // namespace scl
+}  // namespace sharea

@@ -12,14 +12,14 @@
 #include "share/triple.h"
 #include "share/truncation.h"
 #include "utils/secure_wipe.h"
-#define SCL_TRYN2(decl, expr) auto scl_try_result_2_ = (expr); if (scl_try_result_2_.is_err()) { return ::scl::scl_try_detail::forward_err(scl_try_result_2_.error()); } decl = std::move(scl_try_result_2_).value()
-#define SCL_TRYN3(decl, expr) auto scl_try_result_3_ = (expr); if (scl_try_result_3_.is_err()) { return ::scl::scl_try_detail::forward_err(scl_try_result_3_.error()); } decl = std::move(scl_try_result_3_).value()
-#define SCL_TRYN4(decl, expr) auto scl_try_result_4_ = (expr); if (scl_try_result_4_.is_err()) { return ::scl::scl_try_detail::forward_err(scl_try_result_4_.error()); } decl = std::move(scl_try_result_4_).value()
-#define SCL_TRYN5(decl, expr) auto scl_try_result_5_ = (expr); if (scl_try_result_5_.is_err()) { return ::scl::scl_try_detail::forward_err(scl_try_result_5_.error()); } decl = std::move(scl_try_result_5_).value()
-#define SCL_TRYN6(decl, expr) auto scl_try_result_6_ = (expr); if (scl_try_result_6_.is_err()) { return ::scl::scl_try_detail::forward_err(scl_try_result_6_.error()); } decl = std::move(scl_try_result_6_).value()
+#define SCL_TRYN2(decl, expr) auto scl_try_result_2_ = (expr); if (scl_try_result_2_.is_err()) { return ::sharea::scl_try_detail::forward_err(scl_try_result_2_.error()); } decl = std::move(scl_try_result_2_).value()
+#define SCL_TRYN3(decl, expr) auto scl_try_result_3_ = (expr); if (scl_try_result_3_.is_err()) { return ::sharea::scl_try_detail::forward_err(scl_try_result_3_.error()); } decl = std::move(scl_try_result_3_).value()
+#define SCL_TRYN4(decl, expr) auto scl_try_result_4_ = (expr); if (scl_try_result_4_.is_err()) { return ::sharea::scl_try_detail::forward_err(scl_try_result_4_.error()); } decl = std::move(scl_try_result_4_).value()
+#define SCL_TRYN5(decl, expr) auto scl_try_result_5_ = (expr); if (scl_try_result_5_.is_err()) { return ::sharea::scl_try_detail::forward_err(scl_try_result_5_.error()); } decl = std::move(scl_try_result_5_).value()
+#define SCL_TRYN6(decl, expr) auto scl_try_result_6_ = (expr); if (scl_try_result_6_.is_err()) { return ::sharea::scl_try_detail::forward_err(scl_try_result_6_.error()); } decl = std::move(scl_try_result_6_).value()
 
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 namespace {
 
@@ -152,7 +152,7 @@ Status GeluOtBackend::offline(PartyCtx& ctx, MaterialPool& pool) {
   //   s=14 ×1（x·x 重缩放）；s=20 ×14（K 乘 1 + Clenshaw 12 + 收尾 1）；
   //   s=1 ×1（G 半幅）——预检仅 triple 键（trunc 各型同 shape 检查省略，
   //   offline 与入池次序由部署方编排，同 matmul-ot 注记）。
-  (void)pool.stock(scl::share::triple_material_type(), scl::share::triple_shape(m_n));
+  (void)pool.stock(sharea::share::triple_material_type(), sharea::share::triple_shape(m_n));
   return Status::ok();
 }
 
@@ -190,8 +190,8 @@ Result<std::vector<Share>> GeluOtBackend::online(PartyCtx& ctx, const InputArg* 
   std::vector<MaterialHandle> triples;
   triples.reserve(kGeluMulBatches);
   for (int t = 0; t < kGeluMulBatches; ++t) {
-    auto tri = ctx.pool().acquire(scl::share::triple_material_type(),
-                                  scl::share::triple_shape(ne));
+    auto tri = ctx.pool().acquire(sharea::share::triple_material_type(),
+                                  sharea::share::triple_shape(ne));
     if (tri.is_err()) {
       return Result<std::vector<Share>>::err(tri.error());
     }
@@ -224,7 +224,7 @@ Result<std::vector<Share>> GeluOtBackend::online(PartyCtx& ctx, const InputArg* 
       return Result<std::vector<Share>>::err(s.error());
     }
     AdditiveShareZ64Plain raw_share(std::move(raw));
-    SCL_TRYN2(auto w_share, scl::share::trunc_share(raw_share, kGeluScaleIn, ctx.party(),
+    SCL_TRYN2(auto w_share, sharea::share::trunc_share(raw_share, kGeluScaleIn, ctx.party(),
                                                    ctx.pool()));
     for (std::size_t i = 0; i < ne; ++i) {
       w[i] = w_share[i];
@@ -239,7 +239,7 @@ Result<std::vector<Share>> GeluOtBackend::online(PartyCtx& ctx, const InputArg* 
       wk[i] = w[i] * kGeluVK;
     }
     AdditiveShareZ64Plain wk_share(std::move(wk));
-    SCL_TRYN3(auto v_share, scl::share::trunc_share(wk_share, kGeluScaleH, ctx.party(),
+    SCL_TRYN3(auto v_share, sharea::share::trunc_share(wk_share, kGeluScaleH, ctx.party(),
                                                   ctx.pool()));
     const std::uint64_t k_one20 = std::uint64_t(1) << kGeluScaleH;
     for (std::size_t i = 0; i < ne; ++i) {
@@ -272,7 +272,7 @@ Result<std::vector<Share>> GeluOtBackend::online(PartyCtx& ctx, const InputArg* 
       }
       // trunc 20（乘积 scale 40 → scale 20）。
       AdditiveShareZ64Plain raw_share(std::move(raw));
-      SCL_TRYN4(auto tb, scl::share::trunc_share(raw_share, kGeluScaleH, ctx.party(),
+      SCL_TRYN4(auto tb, sharea::share::trunc_share(raw_share, kGeluScaleH, ctx.party(),
                                               ctx.pool()));
       // b_new = c_k + t − b_2；b_2 ← b_1；b_1 ← b_new。
       const std::uint64_t ck_u = static_cast<std::uint64_t>(kGeluChebCoefs[k]);
@@ -297,7 +297,7 @@ Result<std::vector<Share>> GeluOtBackend::online(PartyCtx& ctx, const InputArg* 
       return Result<std::vector<Share>>::err(s.error());
     }
     AdditiveShareZ64Plain raw_share(std::move(raw));
-    SCL_TRYN5(auto vbres, scl::share::trunc_share(raw_share, kGeluScaleH, ctx.party(),
+    SCL_TRYN5(auto vbres, sharea::share::trunc_share(raw_share, kGeluScaleH, ctx.party(),
                                                 ctx.pool()));
     const std::uint64_t c0_u = static_cast<std::uint64_t>(kGeluChebCoefs[0]);
     for (std::size_t i = 0; i < ne; ++i) {
@@ -316,7 +316,7 @@ Result<std::vector<Share>> GeluOtBackend::online(PartyCtx& ctx, const InputArg* 
       acc[i] = x_share[i] * k_up + e_s[i];
     }
     AdditiveShareZ64Plain acc_share(std::move(acc));
-    SCL_TRYN6(auto g, scl::share::trunc_share(acc_share, 1, ctx.party(), ctx.pool()));
+    SCL_TRYN6(auto g, sharea::share::trunc_share(acc_share, 1, ctx.party(), ctx.pool()));
     // VerifySession 出口钩位（M4 注入点；错误透传）。
     Status vf = m_verify.finish_online(ctx);
     if (vf.is_err()) {
@@ -339,7 +339,7 @@ BackendMeta GeluOtBackend::meta() const {
   return m;
 }
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
 // ---- 静态注册（coding-standard §4.7：SCL_REGISTER_BACKEND 只在 .cpp）----
-SCL_REGISTER_BACKEND("gelu", "ot", ::scl::ops::backends::GeluOtBackend)
+SCL_REGISTER_BACKEND("gelu", "ot", ::sharea::ops::backends::GeluOtBackend)

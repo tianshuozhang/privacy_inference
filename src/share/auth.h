@@ -8,12 +8,12 @@
 //
 // 本头只放 tag 类型（M1 范围）；任何 AuthLevel!=Plain 的协议语义 = M4 任务，
 // 提前使用在特化点 static_assert 拒绝（编译期失败，不留静默降级）。
-#ifndef SCL_SHARE_AUTH_H_
-#define SCL_SHARE_AUTH_H_
+#ifndef SHAREA_SHARE_AUTH_H_
+#define SHAREA_SHARE_AUTH_H_
 
 #include <type_traits>
 
-namespace scl {
+namespace sharea {
 
 // AuthLevel tag 值（空类型，[[no_unique_address]] 压缩进 AdditiveShare）。
 struct Plain {};   // 明文份额（M1 唯一落地语义）
@@ -25,6 +25,6 @@ template <typename A>
 concept AuthLevel = std::is_same_v<A, Plain> || std::is_same_v<A, MacTag> ||
                     std::is_same_v<A, ZkTag>;
 
-}  // namespace scl
+}  // namespace sharea
 
-#endif  // SCL_SHARE_AUTH_H_
+#endif  // SHAREA_SHARE_AUTH_H_

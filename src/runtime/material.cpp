@@ -4,7 +4,7 @@
 
 #include <utility>
 
-namespace scl {
+namespace sharea {
 
 namespace {
 
@@ -104,7 +104,7 @@ Result<MaterialHandle> LocalMaterialSource::acquire(MaterialTypeId type,
     index = m_next_index++;
   }
   // 独立派生流：每次 acquire 一个 (域, index) 分片，随机流不重叠（§6.1）。
-  scl::crypto::prg::Prg child = m_parent.derive_child(kMaterialGenDomain, index);
+  sharea::crypto::prg::Prg child = m_parent.derive_child(kMaterialGenDomain, index);
   MaterialHandle out = fn(child, shape);
   // type 回填：generator 契约只负责 data/shape（不理解注册 id 体系——
   // type 由 source 语义回填，注册方与消费方经同一 id 体系对齐）。
@@ -112,4 +112,4 @@ Result<MaterialHandle> LocalMaterialSource::acquire(MaterialTypeId type,
   return Result<MaterialHandle>::ok(std::move(out));
 }
 
-}  // namespace scl
+}  // namespace sharea

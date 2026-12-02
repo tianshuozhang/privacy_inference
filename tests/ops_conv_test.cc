@@ -40,16 +40,16 @@
 // 后端实现头（SCL_REGISTER_BACKEND 所在 TU 的链接锚——ops_test.cc 同模式）。
 #include "ops/backends/ot/matmul_ot.h"
 
-using namespace scl;
-using scl::ops::SecureConv;
-using scl::ops::SecureAvgPool;
-using scl::test::sim::SimPair;
+using namespace sharea;
+using sharea::ops::SecureConv;
+using sharea::ops::SecureAvgPool;
+using sharea::test::sim::SimPair;
 
 namespace {
 
 [[maybe_unused]] const volatile bool scl_tu_anchor_matmul_ot = [] {
-  scl::ops::backends::MatMulOtBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::MatMulOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 
 int g_failures = 0;
@@ -62,10 +62,10 @@ int g_failures = 0;
     }                                                                                  \
   } while (0)
 
-scl::crypto::prg::Prg make_test_prg(unsigned domain) {
+sharea::crypto::prg::Prg make_test_prg(unsigned domain) {
   const std::uint8_t seed[16] = {0x43, 0x4F, 0x4E, 0x56, 0x54, 0x45, 0x53, 0x54,
                                  0x21, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-  return scl::crypto::prg::Prg(seed).derive_child(domain, 0);
+  return sharea::crypto::prg::Prg(seed).derive_child(domain, 0);
 }
 
 // ---- 明文参考 oracle ----
@@ -74,7 +74,7 @@ scl::crypto::prg::Prg make_test_prg(unsigned domain) {
 // （行主序 [c·k_h·k_w + kh·k_w + kw][oh·out_w + ow]——与 conv.cpp im2col_share
 // 同布局；独立实现（直接套定义），对拍才有意义）。
 std::vector<std::int64_t> plain_im2col(const std::vector<std::int64_t>& x,
-                                        const scl::ops::ConvParams& p,
+                                        const sharea::ops::ConvParams& p,
                                         std::uint32_t out_h, std::uint32_t out_w) {
   const std::size_t kk = static_cast<std::size_t>(p.in_c) * p.k_h * p.k_w;
   const std::size_t ohw = static_cast<std::size_t>(out_h) * out_w;
@@ -108,7 +108,7 @@ std::vector<std::int64_t> plain_im2col(const std::vector<std::int64_t>& x,
 std::vector<std::int64_t> plain_conv(const std::vector<std::int64_t>& x,
                                       const std::vector<std::int64_t>& w,
                                       const std::vector<std::int64_t>* bias,
-                                      const scl::ops::ConvParams& p,
+                                      const sharea::ops::ConvParams& p,
                                       std::uint32_t out_h, std::uint32_t out_w) {
   std::vector<std::int64_t> y(static_cast<std::size_t>(p.out_c) * out_h * out_w);
   for (std::uint32_t oc = 0; oc < p.out_c; ++oc) {
@@ -143,7 +143,7 @@ std::vector<std::int64_t> plain_conv(const std::vector<std::int64_t>& x,
 
 // 明文 AvgPool oracle：sum（窗口和，int64）——除法由调用方按路径语义处理。
 std::vector<std::int64_t> plain_pool_sum(const std::vector<std::int64_t>& x,
-                                         const scl::ops::PoolParams& p,
+                                         const sharea::ops::PoolParams& p,
                                          std::uint32_t out_h, std::uint32_t out_w) {
   std::vector<std::int64_t> sum(static_cast<std::size_t>(p.channels) * out_h * out_w);
   for (std::uint32_t c = 0; c < p.channels; ++c) {
@@ -174,7 +174,7 @@ std::int64_t shift_right(std::int64_t v, unsigned bits) {
 // ---- 协议执行 helper ----
 
 // 定点随机向量（幅值 2^mag 位，正负各半；prg 驱动）。
-std::vector<std::int64_t> rand_fixed(scl::crypto::prg::Prg& prg, std::size_t n,
+std::vector<std::int64_t> rand_fixed(sharea::crypto::prg::Prg& prg, std::size_t n,
                                      unsigned mag) {
   std::vector<std::int64_t> v(n);
   std::vector<std::uint64_t> words(n);
@@ -190,7 +190,7 @@ const std::uint64_t kMaskSaltA = 0x9E3779B97F4A7C15ULL;
 const std::uint64_t kMaskSaltB = 0xD1B54A32D192ED03ULL;
 
 // words_of：从 prg 取 n 个词（便捷封装）。
-std::vector<std::uint64_t> words_of(scl::crypto::prg::Prg& prg, std::size_t n) {
+std::vector<std::uint64_t> words_of(sharea::crypto::prg::Prg& prg, std::size_t n) {
   std::vector<std::uint64_t> w(n);
   prg.fill(w.data(), n);
   return w;
@@ -225,7 +225,7 @@ void test_im2col_pbt() {
     }
 
     const std::uint32_t K = C * kh * kw;
-    scl::ops::ConvParams cp;
+    sharea::ops::ConvParams cp;
     cp.in_c = C;
     cp.in_h = H;
     cp.in_w = W;
@@ -260,7 +260,7 @@ void test_im2col_pbt() {
       xu[i] = static_cast<std::uint64_t>(x[i]);
       mx[i] = kMaskSaltA * (i + 1);
     }
-    auto xs = scl::split_secret<Z64, Plain>(xu.data(), mx.data(), chw);
+    auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mx.data(), chw);
     std::vector<std::uint64_t> wu(w.size());
     for (std::size_t i = 0; i < w.size(); ++i) {
       wu[i] = static_cast<std::uint64_t>(w[i]);
@@ -269,7 +269,7 @@ void test_im2col_pbt() {
     for (std::size_t i = 0; i < mw.size(); ++i) {
       mw[i] = kMaskSaltB * (i + 3);
     }
-    auto ws = scl::split_secret<Z64, Plain>(wu.data(), mw.data(), w.size());
+    auto ws = sharea::split_secret<Z64, Plain>(wu.data(), mw.data(), w.size());
 
     std::vector<Share> y0, y1;
     auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
@@ -284,7 +284,7 @@ void test_im2col_pbt() {
       args.push_back(InputArg::from_share(Share(std::move(ws.second))));
       return conv2.online(ctx, std::move(args));
     };
-    scl::test::sim::run_pair_collect(&y0, &y1, sim2.ctx0(), sim2.ctx1(), run0, run1);
+    sharea::test::sim::run_pair_collect(&y0, &y1, sim2.ctx0(), sim2.ctx1(), run0, run1);
     CHECK(!y0.empty() && !y1.empty());
 
     // oracle：单位阵矩阵积 y[oc][·] = col[oc][·]（im2col 输出全部行可达）。
@@ -302,7 +302,7 @@ void test_im2col_pbt() {
 }
 
 // ---- 2. SecureConv 端到端对拍（3 配置 + bias，exact-match）----
-bool run_conv(const scl::ops::ConvParams& p, const std::vector<std::int64_t>& x,
+bool run_conv(const sharea::ops::ConvParams& p, const std::vector<std::int64_t>& x,
               const std::vector<std::int64_t>& w, const std::vector<std::int64_t>* bias,
               bool w_local_plain, std::vector<std::uint64_t>* y_revealed) {
   const unsigned scale = 14;
@@ -335,8 +335,8 @@ bool run_conv(const scl::ops::ConvParams& p, const std::vector<std::int64_t>& x,
   for (std::size_t i = 0; i < wlen; ++i) {
     mw[i] = wm[i];
   }
-  auto xs = scl::split_secret<Z64, Plain>(xu.data(), mx.data(), chw);
-  auto ws = scl::split_secret<Z64, Plain>(wu.data(), mw.data(), wlen);
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mx.data(), chw);
+  auto ws = sharea::split_secret<Z64, Plain>(wu.data(), mw.data(), wlen);
 
   // bias 公开值缓冲：run_conv 作用域持有（InputArg 借用裸指针——make_args
   // 内的局部 vector 出作用域即亡，借用悬垂是 UAF；上提与此处其它 bu/wu 同域）。
@@ -348,8 +348,8 @@ bool run_conv(const scl::ops::ConvParams& p, const std::vector<std::int64_t>& x,
     }
   }
   std::vector<Share> y0, y1;
-  auto make_args = [&](scl::AdditiveShareZ64Plain&& x_half,
-                       scl::AdditiveShareZ64Plain&& w_half, bool server_side) {
+  auto make_args = [&](sharea::AdditiveShareZ64Plain&& x_half,
+                       sharea::AdditiveShareZ64Plain&& w_half, bool server_side) {
     std::vector<InputArg> args;
     args.push_back(InputArg::from_share(Share(std::move(x_half))));
     if (w_local_plain) {
@@ -361,7 +361,7 @@ bool run_conv(const scl::ops::ConvParams& p, const std::vector<std::int64_t>& x,
       } else {
         // client 侧 0 份额（<W>_client = 0——秘密份额语义合法（公开 0））。
         args.push_back(InputArg::from_share(
-            Share(scl::AdditiveShareZ64Plain(scl::SecretVec(wlen, 0)))));
+            Share(sharea::AdditiveShareZ64Plain(sharea::SecretVec(wlen, 0)))));
       }
     } else {
       args.push_back(InputArg::from_share(Share(std::move(w_half))));
@@ -379,7 +379,7 @@ bool run_conv(const scl::ops::ConvParams& p, const std::vector<std::int64_t>& x,
     return conv.online(
         ctx, make_args(std::move(xs.second), std::move(ws.second), ctx.is_server()));
   };
-  scl::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+  sharea::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
   const std::size_t yn = static_cast<std::size_t>(p.out_c) * oh * ow;
   if (y0.empty() || y1.empty() || y0[0].size() != yn) {
     return false;
@@ -404,7 +404,7 @@ void test_conv_against_plaintext() {
   };
   auto prg = make_test_prg(0xC3);
   for (int ci = 0; ci < 3; ++ci) {
-    scl::ops::ConvParams p;
+    sharea::ops::ConvParams p;
     p.in_c = 3;
     p.in_h = 9;
     p.in_w = 8;
@@ -453,7 +453,7 @@ void test_conv_against_plaintext() {
 }
 
 // ---- 4. AvgPool 两路径对拍 ----
-bool run_pool(const scl::ops::PoolParams& p, const std::vector<std::int64_t>& x,
+bool run_pool(const sharea::ops::PoolParams& p, const std::vector<std::int64_t>& x,
               std::vector<std::uint64_t>* y_revealed) {
   const unsigned scale = 14;
   SecureAvgPool pool(p);
@@ -491,7 +491,7 @@ bool run_pool(const scl::ops::PoolParams& p, const std::vector<std::int64_t>& x,
     xu[i] = static_cast<std::uint64_t>(x[i]);
     mx[i] = kMaskSaltB * (i + 7);
   }
-  auto xs = scl::split_secret<Z64, Plain>(xu.data(), mx.data(), chw);
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mx.data(), chw);
 
   std::vector<Share> y0, y1;
   auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
@@ -504,7 +504,7 @@ bool run_pool(const scl::ops::PoolParams& p, const std::vector<std::int64_t>& x,
     args.push_back(InputArg::from_share(Share(std::move(xs.second))));
     return pool.online(ctx, std::move(args));
   };
-  scl::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+  sharea::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
   if (y0.empty() || y1.empty() || y0[0].size() != out_n) {
     return false;
   }
@@ -522,7 +522,7 @@ void test_avgpool() {
 
   // ---- 路径 1：2 幂窗口（2x2，k=4——trunc log2(4)=2 位，floor 精确除法）----
   {
-    scl::ops::PoolParams p;
+    sharea::ops::PoolParams p;
     p.channels = 3;
     p.in_h = 8;
     p.in_w = 6;
@@ -543,7 +543,7 @@ void test_avgpool() {
 
   // ---- 路径 2：非 2 幂窗口（2x3，k=6——inv_k+trunc 语义对拍 + 真实偏差断言）----
   {
-    scl::ops::PoolParams p;
+    sharea::ops::PoolParams p;
     p.channels = 2;
     p.in_h = 6;
     p.in_w = 6;
@@ -587,7 +587,7 @@ void test_lenet_conv_chain() {
 
   // conv(1→6, 5x5, pad2, s1)：28x28 -> 28x28；pool2x2 -> 14x14；
   // conv(6→16, 5x5, pad0, s1)：14x14 -> 10x10；pool2x2 -> 5x5；展平 16·5·5 = 400。
-  scl::ops::ConvParams c1;
+  sharea::ops::ConvParams c1;
   c1.in_c = 1;
   c1.in_h = 28;
   c1.in_w = 28;
@@ -598,7 +598,7 @@ void test_lenet_conv_chain() {
   c1.stride_w = 1;
   c1.pad_h = 2;
   c1.pad_w = 2;
-  scl::ops::ConvParams c2;
+  sharea::ops::ConvParams c2;
   c2.in_c = 6;
   c2.in_h = 14;
   c2.in_w = 14;
@@ -609,7 +609,7 @@ void test_lenet_conv_chain() {
   c2.stride_w = 1;
   c2.pad_h = 0;
   c2.pad_w = 0;
-  scl::ops::PoolParams p1, p2;
+  sharea::ops::PoolParams p1, p2;
   p1.channels = 6;
   p1.in_h = 28;
   p1.in_w = 28;
@@ -661,7 +661,7 @@ void test_lenet_conv_chain() {
     xu[i] = static_cast<std::uint64_t>(x[i]);
     mx[i] = kMaskSaltA * (i + 1);
   }
-  auto xs = scl::split_secret<Z64, Plain>(xu.data(), mx.data(), xu.size());
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mx.data(), xu.size());
   auto to_u = [](const std::vector<std::int64_t>& v) {
     std::vector<std::uint64_t> u(v.size());
     for (std::size_t i = 0; i < v.size(); ++i) {
@@ -681,8 +681,8 @@ void test_lenet_conv_chain() {
   for (std::size_t i = 0; i < m2.size(); ++i) {
     m2[i] = w2_words[i];
   }
-  auto w1s = scl::split_secret<Z64, Plain>(w1_u.data(), m1.data(), w1_u.size());
-  auto w2s = scl::split_secret<Z64, Plain>(w2_u.data(), m2.data(), w2_u.size());
+  auto w1s = sharea::split_secret<Z64, Plain>(w1_u.data(), m1.data(), w1_u.size());
+  auto w2s = sharea::split_secret<Z64, Plain>(w2_u.data(), m2.data(), w2_u.size());
 
   SecureConv conv1(c1, "ot");
   SecureConv conv2(c2, "ot");
@@ -696,9 +696,9 @@ void test_lenet_conv_chain() {
   CHECK(pool2.offline(sim.ctx0()).is_ok() && pool2.offline(sim.ctx1()).is_ok());
 
   std::vector<Share> f0, f1;
-  auto chain = [&](PartyCtx& ctx, scl::AdditiveShareZ64Plain&& x_half,
-                   scl::AdditiveShareZ64Plain&& w1_half,
-                   scl::AdditiveShareZ64Plain&& w2_half) -> Result<std::vector<Share>> {
+  auto chain = [&](PartyCtx& ctx, sharea::AdditiveShareZ64Plain&& x_half,
+                   sharea::AdditiveShareZ64Plain&& w1_half,
+                   sharea::AdditiveShareZ64Plain&& w2_half) -> Result<std::vector<Share>> {
     // conv1（W 份额形态）。
     std::vector<InputArg> a1;
     a1.push_back(InputArg::from_share(Share(std::move(x_half))));
@@ -739,7 +739,7 @@ void test_lenet_conv_chain() {
     a4.push_back(InputArg::from_share(Share(std::move(y2s).value())));
     return pool2.online(ctx, std::move(a4));
   };
-  scl::test::sim::run_pair_collect(
+  sharea::test::sim::run_pair_collect(
       &f0, &f1, sim.ctx0(), sim.ctx1(),
       [&](PartyCtx& ctx) { return chain(ctx, std::move(xs.first), std::move(w1s.first), std::move(w2s.first)); },
       [&](PartyCtx& ctx) { return chain(ctx, std::move(xs.second), std::move(w1s.second), std::move(w2s.second)); });

@@ -11,10 +11,10 @@
 // kernel.online(party, args)——调度器按链组织）：
 //   Scheduler::run_offline(span kernels)：按链序执行各 kernel 的 offline；
 //   Scheduler::run_online(span kernels)：按链序执行各 kernel 的 online。
-#ifndef SCL_RUNTIME_SCHEDULER_H_
-#define SCL_RUNTIME_SCHEDULER_H_
+#ifndef SHAREA_RUNTIME_SCHEDULER_H_
+#define SHAREA_RUNTIME_SCHEDULER_H_
 
-namespace scl {
+namespace sharea {
 
 // IBackendKernel 前置声明（registry/backend.h；此处仅接口边界引用，
 // scheduler.h 自包含原则下 M2 实现时再 include——占位骨架不引入依赖）。
@@ -34,6 +34,6 @@ class IBackendKernel;
 //   Status run_online(/* span of IBackendKernel* */);
 // };
 
-}  // namespace scl
+}  // namespace sharea
 
-#endif  // SCL_RUNTIME_SCHEDULER_H_
+#endif  // SHAREA_RUNTIME_SCHEDULER_H_

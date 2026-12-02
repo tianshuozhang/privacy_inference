@@ -60,8 +60,8 @@
 // ============ 测试对拍口径（任务书 B-3 降级记录） ============
 // MP-SPDZ 交叉对拍：NCS 无 MP-SPDZ 且无外网（仅华为 PyPI 镜像）——
 // 降级为 16-bit 全遍历 + 随机大域 PBT（PROGRESS.md 债务项记录）。
-#ifndef SCL_CRYPTO_FSS_DCF_H_
-#define SCL_CRYPTO_FSS_DCF_H_
+#ifndef SHAREA_CRYPTO_FSS_DCF_H_
+#define SHAREA_CRYPTO_FSS_DCF_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -70,7 +70,7 @@
 #include "utils/result.h"
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::fss {
+namespace sharea::crypto::fss {
 
 // DCF 域宽（64-bit 输入域，Z_{2^64} 输出环）。
 inline constexpr std::size_t kDcfBits = 64;
@@ -98,16 +98,16 @@ public:
   DcfKey(DcfKey&&) noexcept = default;
   DcfKey& operator=(DcfKey&&) noexcept = default;
 
-  explicit DcfKey(scl::SecretVec&& words) noexcept : m_words(std::move(words)) {}
+  explicit DcfKey(sharea::SecretVec&& words) noexcept : m_words(std::move(words)) {}
 
-  const scl::SecretVec& words() const noexcept { return m_words; }
-  scl::SecretVec take_words() noexcept { return std::move(m_words); }
+  const sharea::SecretVec& words() const noexcept { return m_words; }
+  sharea::SecretVec take_words() noexcept { return std::move(m_words); }
   std::uint8_t party() const noexcept {
     return m_words.empty() ? 0xFFu : static_cast<std::uint8_t>(m_words[0] & 1u);
   }
 
 private:
-  scl::SecretVec m_words;
+  sharea::SecretVec m_words;
 };
 
 // key 序列化字数（两份 key 同长；供调用方分配）。
@@ -122,7 +122,7 @@ inline constexpr std::size_t dcf_key_words() noexcept {
 // ⚠ 已知隐私局限（头注"M1 债务"）：Δ 公开时持钥方可逐层恢复 α_i——
 // 修复前仅限功能验证用途。
 [[nodiscard]] Status dcf_gen(std::uint64_t alpha, std::uint64_t delta,
-                             scl::crypto::prg::Prg& prg, DcfKey* key0, DcfKey* key1);
+                             sharea::crypto::prg::Prg& prg, DcfKey* key0, DcfKey* key1);
 
 /// SCL_CT: DCF Eval（Eval 侧；coding-standard §4.1：fss eval 全系 CT）。
 /// 输入 x 为秘密数据，本函数整体常量时间：层方向选择（raw/V_d/c_d/W_d）
@@ -142,6 +142,6 @@ SCL_CT_ANNOTATE
 std::uint64_t dcf_eval_words(const std::uint64_t* key_words,
                              std::uint64_t x) noexcept;
 
-}  // namespace scl::crypto::fss
+}  // namespace sharea::crypto::fss
 
-#endif  // SCL_CRYPTO_FSS_DCF_H_
+#endif  // SHAREA_CRYPTO_FSS_DCF_H_

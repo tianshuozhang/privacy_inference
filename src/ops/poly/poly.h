@@ -18,8 +18,8 @@
 //
 // 协议委托：全部计算/通信经注册表 lookup 的 IBackendKernel（机制一）。
 // 壳不持有协议状态（online 可重复调用：每次消耗一份离线物料）。
-#ifndef SCL_OPS_POLY_POLY_H_
-#define SCL_OPS_POLY_POLY_H_
+#ifndef SHAREA_OPS_POLY_POLY_H_
+#define SHAREA_OPS_POLY_POLY_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -31,7 +31,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops {
+namespace sharea::ops {
 
 // SecurePolyMul2：双输入乘-乘链算子（z = x·y·w，逐元素）的用户 API 壳。
 //
@@ -67,6 +67,6 @@ class SecurePolyMul2 {
   std::unique_ptr<IBackendKernel> m_kernel;
 };
 
-}  // namespace scl::ops
+}  // namespace sharea::ops
 
-#endif  // SCL_OPS_POLY_POLY_H_
+#endif  // SHAREA_OPS_POLY_POLY_H_

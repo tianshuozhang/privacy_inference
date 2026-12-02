@@ -36,22 +36,22 @@
 #include "ops/backends/fss/relu_fss.h"
 #include "ops/backends/ot/matmul_ot.h"
 
-using namespace scl;
-using scl::ops::SecureAvgPool;
-using scl::ops::SecureConv;
-using scl::ops::SecureMatMul;
-using scl::ops::SecureReLU;
-using scl::test::sim::SimPair;
+using namespace sharea;
+using sharea::ops::SecureAvgPool;
+using sharea::ops::SecureConv;
+using sharea::ops::SecureMatMul;
+using sharea::ops::SecureReLU;
+using sharea::test::sim::SimPair;
 
 namespace {
 
 [[maybe_unused]] const volatile bool scl_tu_anchor = [] {
-  scl::ops::backends::MatMulOtBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::MatMulOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 [[maybe_unused]] const volatile bool scl_tu_anchor_relu = [] {
-  scl::ops::backends::ReluFssBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::ReluFssBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 
 int g_failures = 0;
@@ -74,14 +74,14 @@ constexpr std::uint32_t kNumClasses = 10;
 const std::uint64_t kMaskSaltA = 0x9E3779B97F4A7C15ULL;
 const std::uint64_t kMaskSaltB = 0xD1B54A32D192ED03ULL;
 
-scl::crypto::prg::Prg make_test_prg() {
+sharea::crypto::prg::Prg make_test_prg() {
   const std::uint8_t seed[16] = {0x43, 0x52, 0x53, 0x4E, 0x45, 0x54, 0x21, 0x00,
                                  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01};
-  return scl::crypto::prg::Prg(seed).derive_child(0x5253, 0);
+  return sharea::crypto::prg::Prg(seed).derive_child(0x5253, 0);
 }
 
 // 定点随机向量（幅值 mag-bit，正负各半）。
-std::vector<std::int64_t> rand_fixed(scl::crypto::prg::Prg& prg, std::size_t n,
+std::vector<std::int64_t> rand_fixed(sharea::crypto::prg::Prg& prg, std::size_t n,
                                      unsigned mag) {
   std::vector<std::int64_t> v(n);
   std::vector<std::uint64_t> words(n);
@@ -241,7 +241,7 @@ int main() {
     xu[i] = static_cast<std::uint64_t>(x[i]);
     mx[i] = kMaskSaltA * (i + 1);
   }
-  auto xs = scl::split_secret<Z64, Plain>(xu.data(), mx.data(), chw);
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mx.data(), chw);
 
   // conv W 环表示 + 份额拆分
   const auto to_u = [](const std::vector<std::int64_t>& v) {
@@ -257,7 +257,7 @@ int main() {
     conv_mw[i] = kMaskSaltB * (i + 3);
   }
   auto conv_ws =
-      scl::split_secret<Z64, Plain>(conv_w_u.data(), conv_mw.data(), conv_w_u.size());
+      sharea::split_secret<Z64, Plain>(conv_w_u.data(), conv_mw.data(), conv_w_u.size());
 
   // fc W 环表示 + 份额拆分
   const auto fc_w_u = to_u(fc_w);
@@ -266,7 +266,7 @@ int main() {
     fc_mw[i] = kMaskSaltB * (i + 7);
   }
   auto fc_ws =
-      scl::split_secret<Z64, Plain>(fc_w_u.data(), fc_mw.data(), fc_w_u.size());
+      sharea::split_secret<Z64, Plain>(fc_w_u.data(), fc_mw.data(), fc_w_u.size());
 
   // bias 环表示（kPublicConst）
   std::vector<std::uint64_t> conv_bu(kConvOut);
@@ -279,9 +279,9 @@ int main() {
   }
 
   // ---- 协议链执行 ----
-  SecureConv conv(scl::ops::ConvParams{kImgC, kImgH, kImgW, kConvOut, 3, 3, 1, 1,
+  SecureConv conv(sharea::ops::ConvParams{kImgC, kImgH, kImgW, kConvOut, 3, 3, 1, 1,
                                        1, 1}, "ot");
-  SecureAvgPool pool(scl::ops::PoolParams{kConvOut, conv_oh, conv_ow, 2, 2});
+  SecureAvgPool pool(sharea::ops::PoolParams{kConvOut, conv_oh, conv_ow, 2, 2});
   SecureMatMul mm({1, fc_in, kNumClasses}, "ot");
   SecureReLU relu_conv(static_cast<std::uint32_t>(kConvOut) * conv_oh * conv_ow,
                        "fss");
@@ -312,7 +312,7 @@ int main() {
     if (y1s.is_err()) return Result<std::vector<Share>>::err(y1s.error());
 
     // trunc s
-    auto t1 = scl::share::trunc_share(y1s.value(), kScale, ctx.party(), ctx.pool());
+    auto t1 = sharea::share::trunc_share(y1s.value(), kScale, ctx.party(), ctx.pool());
     if (t1.is_err()) return Result<std::vector<Share>>::err(t1.error());
 
     // relu
@@ -341,7 +341,7 @@ int main() {
     if (y2s.is_err()) return Result<std::vector<Share>>::err(y2s.error());
 
     // trunc s
-    auto t2 = scl::share::trunc_share(y2s.value(), kScale, ctx.party(), ctx.pool());
+    auto t2 = sharea::share::trunc_share(y2s.value(), kScale, ctx.party(), ctx.pool());
     if (t2.is_err()) return Result<std::vector<Share>>::err(t2.error());
 
     // bias 并入（P0 加 bias、P1 不动）
@@ -354,16 +354,16 @@ int main() {
         // SCL_WRAPAROUND: 环加法（bias 并入），有意环绕。
         vals[j] += fc_bu[j];
       }
-      scl::SecretVec payload(vals.begin(), vals.end());
+      sharea::SecretVec payload(vals.begin(), vals.end());
       t2.value().rebind(std::move(payload));
     }
 
     std::vector<Share> out;
-    out.push_back(scl::Share(std::move(t2.value())));
+    out.push_back(sharea::Share(std::move(t2.value())));
     return Result<std::vector<Share>>::ok(std::move(out));
   };
 
-  scl::test::sim::run_pair_collect(
+  sharea::test::sim::run_pair_collect(
       &logits0, &logits1, sim.ctx0(), sim.ctx1(),
       [&](PartyCtx& ctx) {
         return chain(ctx, std::move(xs.first), std::move(conv_ws.first),

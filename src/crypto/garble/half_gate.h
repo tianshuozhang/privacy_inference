@@ -65,8 +65,8 @@
 // crypto/garble 零上层依赖（不 include runtime/channel/share/ops）。
 // 纯缓冲区 API：garble 产 GarbledCircuit（密文 + 全线 label 对），eval 消费。
 // 协议编排（Millionaires'）在 millionaire.h 包装，经调用方传缓冲。
-#ifndef SCL_CRYPTO_GARBLE_HALF_GATE_H_
-#define SCL_CRYPTO_GARBLE_HALF_GATE_H_
+#ifndef SHAREA_CRYPTO_GARBLE_HALF_GATE_H_
+#define SHAREA_CRYPTO_GARBLE_HALF_GATE_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -76,7 +76,7 @@
 #include "utils/result.h"
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::garble {
+namespace sharea::crypto::garble {
 
 // 标签宽度（128-bit = 16 字节 = 2 uint64）。
 inline constexpr std::size_t kLabelBytes = 16;
@@ -126,28 +126,28 @@ public:
 
   const std::vector<GateDesc>& gates() const noexcept { return m_gates; }
   // AND 门的密文行（每门 4 行 × 2 words；XOR 门无行）。
-  const scl::SecretVec& rows() const noexcept { return m_rows; }
+  const sharea::SecretVec& rows() const noexcept { return m_rows; }
   // 全线 label 对（num_wires × 2 words；析构清零）。
-  const scl::SecretVec& labels0() const noexcept { return m_labels0; }
-  const scl::SecretVec& labels1() const noexcept { return m_labels1; }
+  const sharea::SecretVec& labels0() const noexcept { return m_labels0; }
+  const sharea::SecretVec& labels1() const noexcept { return m_labels1; }
   std::uint32_t out_wire_id() const noexcept { return m_out_wire_id; }
   std::uint32_t num_wires() const noexcept { return m_num_wires; }
   std::size_t num_inputs() const noexcept { return m_num_inputs; }
 
   // 设置器（garble 过程填充；move 语义）。
   void set_gates(std::vector<GateDesc> g) noexcept { m_gates = std::move(g); }
-  void set_rows(scl::SecretVec r) noexcept { m_rows = std::move(r); }
-  void set_labels0(scl::SecretVec l) noexcept { m_labels0 = std::move(l); }
-  void set_labels1(scl::SecretVec l) noexcept { m_labels1 = std::move(l); }
+  void set_rows(sharea::SecretVec r) noexcept { m_rows = std::move(r); }
+  void set_labels0(sharea::SecretVec l) noexcept { m_labels0 = std::move(l); }
+  void set_labels1(sharea::SecretVec l) noexcept { m_labels1 = std::move(l); }
   void set_out_wire(std::uint32_t id) noexcept { m_out_wire_id = id; }
   void set_num_wires(std::uint32_t n) noexcept { m_num_wires = n; }
   void set_num_inputs(std::size_t n) noexcept { m_num_inputs = n; }
 
 private:
   std::vector<GateDesc> m_gates;   // 拓扑（公开）
-  scl::SecretVec m_rows;           // 密文行（秘密——含 hash 派生）
-  scl::SecretVec m_labels0;        // 全线零 label（秘密）
-  scl::SecretVec m_labels1;        // 全线一 label（秘密）
+  sharea::SecretVec m_rows;           // 密文行（秘密——含 hash 派生）
+  sharea::SecretVec m_labels0;        // 全线零 label（秘密）
+  sharea::SecretVec m_labels1;        // 全线一 label（秘密）
   std::uint32_t m_out_wire_id = 0;
   std::uint32_t m_num_wires = 0;
   std::size_t m_num_inputs = 0;
@@ -180,7 +180,7 @@ public:
   [[nodiscard]] Status garble(const std::vector<GateDesc>& gates,
                               std::uint32_t out_wire, std::uint32_t num_wires,
                               std::size_t num_inputs,
-                              scl::crypto::prg::Prg& prg,
+                              sharea::crypto::prg::Prg& prg,
                               GarbledCircuit* gc);
 
   // encode：garbler 为 evaluator 产 active input labels。
@@ -192,7 +192,7 @@ public:
   //   经 OT 让 evaluator 按 b_i 选）。本简化接口：单进程直接产全线 active。
   [[nodiscard]] Status encode(const GarbledCircuit& gc,
                               const std::uint8_t* input_bits,
-                              scl::SecretVec* active_labels) const;
+                              sharea::SecretVec* active_labels) const;
 };
 
 // Evaluator：消费 GarbledCircuit + active input labels，求输出 label（双视角之二）。
@@ -208,8 +208,8 @@ public:
   // eval：求值电路，产出 output 线的 active label（2 words）。
   //   active_labels：num_wires × 2 words（全线 active label——input + 常量）。
   [[nodiscard]] Status eval(const GarbledCircuit& gc,
-                            const scl::SecretVec& active_labels,
-                            scl::SecretVec* out_label);
+                            const sharea::SecretVec& active_labels,
+                            sharea::SecretVec* out_label);
 
   // decode_bit：取 active label 的 LSB 作为 output bit。
   //   garble 时 R 的 LSB=1 → L^0 与 L^1 的 LSB 互补 → active label 的 LSB
@@ -227,9 +227,9 @@ public:
 // 包装）。
 [[nodiscard]] Status compare_joint(std::uint64_t a, std::uint64_t b,
                                    std::size_t d,
-                                   scl::crypto::prg::Prg& prg,
+                                   sharea::crypto::prg::Prg& prg,
                                    std::uint8_t* result);
 
-}  // namespace scl::crypto::garble
+}  // namespace sharea::crypto::garble
 
-#endif  // SCL_CRYPTO_GARBLE_HALF_GATE_H_
+#endif  // SHAREA_CRYPTO_GARBLE_HALF_GATE_H_

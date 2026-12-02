@@ -3,14 +3,14 @@
 
 #include <utility>
 
-namespace scl::ops {
+namespace sharea::ops {
 
 SecureSoftmax::SecureSoftmax(std::uint32_t n, const char* backend_name) noexcept : m_n(n) {
-  const BackendMeta* meta = scl::lookup("softmax", backend_name);
+  const BackendMeta* meta = sharea::lookup("softmax", backend_name);
   if (meta == nullptr) {
     return;
   }
-  auto mk = scl::make_kernel(*meta);
+  auto mk = sharea::make_kernel(*meta);
   if (mk.is_err()) {
     return;
   }
@@ -49,4 +49,4 @@ Result<std::vector<Share>> SecureSoftmax::online(PartyCtx& ctx, std::vector<Inpu
   return m_kernel->online(ctx, args.data(), args.size());
 }
 
-}  // namespace scl::ops
+}  // namespace sharea::ops

@@ -10,8 +10,8 @@
 // - 注册表：C++11 magic static 单例（coding-standard §6.4：禁双检锁）、写锁
 //   std::mutex、重复 id 注册 abort 带诊断（§5.1 panic 白名单）；
 // - 注册宏 REGISTER_BACKEND 只允许在 .cpp 使用（§4.7）。
-#ifndef SCL_REGISTRY_BACKEND_H_
-#define SCL_REGISTRY_BACKEND_H_
+#ifndef SHAREA_REGISTRY_BACKEND_H_
+#define SHAREA_REGISTRY_BACKEND_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -23,7 +23,7 @@
 
 #include "utils/result.h"
 
-namespace scl {
+namespace sharea {
 
 // ---- 前置声明：上层类型只以引用/指针出现在接口边界（§2.2 前向声明规则）----
 // PartyCtx/MaterialPool 属 runtime/，InputArg/Share 属 runtime/share 类型擦除层，
@@ -161,7 +161,7 @@ std::vector<BackendMeta> list_backends(std::string_view op_name);
 // 仅供测试：清空注册表（进程内重置；非线程安全窗口由测试单线程保证）。
 void reset_registry_for_test();
 
-}  // namespace scl
+}  // namespace sharea
 
 // ---- 注册宏（coding-standard.md §4.7）----
 //
@@ -185,9 +185,9 @@ void reset_registry_for_test();
   namespace {                                                                            \
   struct SclAutoRegister_##__LINE__ {                                                   \
     SclAutoRegister_##__LINE__() {                                                       \
-      ::scl::BackendMeta scl_meta;                                                       \
-      scl_meta.id = ::scl::BackendId{op, proto};                                         \
-      ::scl::register_backend(std::move(scl_meta), []() -> ::scl::IBackendKernel* {      \
+      ::sharea::BackendMeta scl_meta;                                                       \
+      scl_meta.id = ::sharea::BackendId{op, proto};                                         \
+      ::sharea::register_backend(std::move(scl_meta), []() -> ::sharea::IBackendKernel* {      \
         return new Class();                                                              \
       });                                                                                \
     }                                                                                    \
@@ -197,4 +197,4 @@ void reset_registry_for_test();
 // （coding-standard §2.1：宏必须带 SCL_ 前缀）。文档名与代码名映射记录于
 // PROGRESS.md 决策日志。
 
-#endif  // SCL_REGISTRY_BACKEND_H_
+#endif  // SHAREA_REGISTRY_BACKEND_H_

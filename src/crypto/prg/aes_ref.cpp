@@ -10,7 +10,7 @@
 
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::prg {
+namespace sharea::crypto::prg {
 
 namespace {
 
@@ -251,4 +251,4 @@ void aes128_ctr_xor_ref(const Aes128RoundKeys& rk, const std::uint8_t counter[kA
 AesBlockFn select_block_backend() noexcept { return aes128_encrypt_block_ref; }
 #endif
 
-}  // namespace scl::crypto::prg
+}  // namespace sharea::crypto::prg

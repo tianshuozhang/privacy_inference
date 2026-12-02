@@ -38,21 +38,21 @@
 #include "ops/backends/ot/gelu_ot.h"
 #include "ops/backends/ot/softmax_ot.h"
 
-using namespace scl;
-using scl::ops::SecureGELU;
-using scl::ops::SecureSoftmax;
-using scl::test::sim::SimPair;
+using namespace sharea;
+using sharea::ops::SecureGELU;
+using sharea::ops::SecureSoftmax;
+using sharea::test::sim::SimPair;
 
 // ---- 静态库 TU 拉入锚（ops_test.cc 同模式：静态链接丢弃未引用 TU 会掏空注册表）----
 namespace {
 
 [[maybe_unused]] const volatile bool scl_tu_anchor_gelu_ot = [] {
-  scl::ops::backends::GeluOtBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::GeluOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 [[maybe_unused]] const volatile bool scl_tu_anchor_softmax_ot = [] {
-  scl::ops::backends::SoftmaxOtBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::SoftmaxOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 
 }  // namespace
@@ -71,11 +71,11 @@ int g_failures = 0;
   } while (0)
 
 // 测试 PRG（固定种子；域区分各用例——ops_test.cc 同模式）。
-scl::crypto::prg::Prg make_test_prg(unsigned domain) {
+sharea::crypto::prg::Prg make_test_prg(unsigned domain) {
   const std::uint8_t seed[16] = {0x54, 0x52, 0x41, 0x4E, 0x53, 0x46, 0x4F, 0x52,
                                  0x4D, 0x45, 0x52, 0x21, 0x00, 0x00, 0x00,
                                  static_cast<std::uint8_t>(domain)};
-  return scl::crypto::prg::Prg(seed).derive_child(domain, 0);
+  return sharea::crypto::prg::Prg(seed).derive_child(domain, 0);
 }
 
 // ---- 明文 oracle（对拍公式，头注口径）----
@@ -104,7 +104,7 @@ std::vector<double> softmax_ref(const std::vector<double>& x) {
 // ---- 1. 注册表元数据断言 ----
 void test_registry_integration() {
   bool has_gelu_ot = false;
-  for (const auto& meta : scl::list_backends("gelu")) {
+  for (const auto& meta : sharea::list_backends("gelu")) {
     if (meta.id.backend_name == "ot") {
       has_gelu_ot = true;
       CHECK(meta.security == SecurityLevel::kSemiHonest);
@@ -114,7 +114,7 @@ void test_registry_integration() {
   CHECK(has_gelu_ot);
 
   bool has_softmax_ot = false;
-  for (const auto& meta : scl::list_backends("softmax")) {
+  for (const auto& meta : sharea::list_backends("softmax")) {
     if (meta.id.backend_name == "ot") {
       has_softmax_ot = true;
       CHECK(meta.security == SecurityLevel::kSemiHonest);
@@ -142,7 +142,7 @@ bool run_gelu(const std::vector<double>& x_in, std::vector<double>* y_out) {
         std::llround(x_in[i] * 16384.0)));
     mask[i] = 0x5851F42D4C957F2DULL * (i + 1);
   }
-  auto xs = scl::split_secret<Z64, Plain>(xu.data(), mask.data(), ne);
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mask.data(), ne);
 
   SecureGELU gelu(static_cast<std::uint32_t>(ne), "ot");
   if (gelu.meta() == nullptr) {
@@ -163,7 +163,7 @@ bool run_gelu(const std::vector<double>& x_in, std::vector<double>* y_out) {
     args.push_back(InputArg::from_share(Share(std::move(xs.second))));
     return gelu.online(ctx, std::move(args));
   };
-  scl::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+  sharea::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
   if (y0.empty() || y1.empty() || y0[0].size() != ne) {
     return false;
   }
@@ -244,7 +244,7 @@ bool run_softmax(const std::vector<double>& x_in, std::vector<double>* z_out) {
         std::llround(x_in[i] * 16384.0)));
     mask[i] = 0x5851F42D4C957F2DULL * (i + 1);
   }
-  auto xs = scl::split_secret<Z64, Plain>(xu.data(), mask.data(), ne);
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mask.data(), ne);
 
   SecureSoftmax sm(static_cast<std::uint32_t>(ne), "ot");
   if (sm.meta() == nullptr) {
@@ -265,7 +265,7 @@ bool run_softmax(const std::vector<double>& x_in, std::vector<double>* z_out) {
     args.push_back(InputArg::from_share(Share(std::move(xs.second))));
     return sm.online(ctx, std::move(args));
   };
-  scl::test::sim::run_pair_collect(&z0s, &z1s, sim.ctx0(), sim.ctx1(), run0, run1);
+  sharea::test::sim::run_pair_collect(&z0s, &z1s, sim.ctx0(), sim.ctx1(), run0, run1);
   if (z0s.empty() || z1s.empty() || z0s[0].size() != ne) {
     return false;
   }
@@ -351,7 +351,7 @@ void test_material_shortage() {
     CHECK(gelu.offline(sim.ctx0()).is_ok());  // 延迟语义：offline 不检库存
 
     std::vector<std::uint64_t> xu(ne, 100), mask(ne, 7);
-    auto xs = scl::split_secret<Z64, Plain>(xu.data(), mask.data(), ne);
+    auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mask.data(), ne);
     std::vector<InputArg> args;
     args.push_back(InputArg::from_share(Share(std::move(xs.first))));
     // 单方调用（不经 run_pair——acquire 在本地交换前，无死锁；ops_test.cc
@@ -372,7 +372,7 @@ void test_material_shortage() {
     CHECK(sm.offline(sim.ctx0()).is_ok());
 
     std::vector<std::uint64_t> xu(ne, 100), mask(ne, 7);
-    auto xs = scl::split_secret<Z64, Plain>(xu.data(), mask.data(), ne);
+    auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mask.data(), ne);
     std::vector<InputArg> args;
     args.push_back(InputArg::from_share(Share(std::move(xs.first))));
     auto r = sm.online(sim.ctx0(), std::move(args));

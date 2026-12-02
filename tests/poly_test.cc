@@ -38,21 +38,21 @@
 #include "ops/backends/poly/material_gen.h"
 #include "ops/backends/poly/poly2.h"
 
-using namespace scl;
-using scl::ops::SecureMatMul;
-using scl::ops::SecurePolyMul2;
-using scl::test::sim::SimPair;
+using namespace sharea;
+using sharea::ops::SecureMatMul;
+using sharea::ops::SecurePolyMul2;
+using sharea::test::sim::SimPair;
 
 // ---- 静态库 TU 拉入锚（主文档 §5.3-1 注册表工程约束；ops_test 同模式）----
 namespace {
 
 [[maybe_unused]] const volatile bool scl_tu_anchor_poly2 = [] {
-  scl::ops::backends::Poly2Backend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::Poly2Backend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 [[maybe_unused]] const volatile bool scl_tu_anchor_matmul_ot = [] {
-  scl::ops::backends::MatMulOtBackend probe;
-  return probe.meta().security == scl::SecurityLevel::kSemiHonest;
+  sharea::ops::backends::MatMulOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 
 }  // namespace
@@ -70,11 +70,11 @@ int g_failures = 0;
   } while (0)
 
 // 测试 PRG（固定种子；域区分各用例；ops_test 同模式）。
-scl::crypto::prg::Prg make_test_prg(unsigned domain) {
+sharea::crypto::prg::Prg make_test_prg(unsigned domain) {
   const std::uint8_t seed[16] = {0x50, 0x4F, 0x4C, 0x59, 0x54, 0x45, 0x53, 0x54,
                                  0x00, 0x00, 0x00, 0x00,
                                  static_cast<std::uint8_t>(domain), 0x00, 0x00, 0x00};
-  return scl::crypto::prg::Prg(seed).derive_child(domain, 0);
+  return sharea::crypto::prg::Prg(seed).derive_child(domain, 0);
 }
 
 // dealer：count 份 poly2 物料入两方池（生成器：ops/backends/poly/material_gen；
@@ -82,12 +82,12 @@ scl::crypto::prg::Prg make_test_prg(unsigned domain) {
 // dealer_put_triples 同编排（不改现有文件约束下的本测试内聚副本）。
 // dealer Prg 由调用方持有传入（count 份顺序消耗同一流——与 SimPair 的
 // dealer_put_triples 推进语义一致）。
-void dealer_put_poly2(scl::crypto::prg::Prg& dealer, SimPair& sim, std::size_t count,
+void dealer_put_poly2(sharea::crypto::prg::Prg& dealer, SimPair& sim, std::size_t count,
                      std::size_t n) {
   for (std::size_t c = 0; c < count; ++c) {
-    auto pair = scl::ops::backends::make_poly2_material_pair(dealer, n);
-    pair.first.type = scl::ops::backends::poly2_material_type();
-    pair.second.type = scl::ops::backends::poly2_material_type();
+    auto pair = sharea::ops::backends::make_poly2_material_pair(dealer, n);
+    pair.first.type = sharea::ops::backends::poly2_material_type();
+    pair.second.type = sharea::ops::backends::poly2_material_type();
     sim.mat0().put(std::move(pair.first));
     sim.mat1().put(std::move(pair.second));
   }
@@ -123,9 +123,9 @@ bool run_poly2(const std::vector<std::int64_t>& x, const std::vector<std::int64_
   for (std::size_t i = 0; i < ne; ++i) {
     mask_w[i] = words[i];
   }
-  auto xs = scl::split_secret<Z64, Plain>(xu.data(), mask_x.data(), ne);
-  auto ys = scl::split_secret<Z64, Plain>(yu.data(), mask_y.data(), ne);
-  auto ws = scl::split_secret<Z64, Plain>(wu.data(), mask_w.data(), ne);
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mask_x.data(), ne);
+  auto ys = sharea::split_secret<Z64, Plain>(yu.data(), mask_y.data(), ne);
+  auto ws = sharea::split_secret<Z64, Plain>(wu.data(), mask_w.data(), ne);
 
   SecurePolyMul2 mul2(static_cast<std::uint32_t>(ne), "poly");
   if (mul2.meta() == nullptr) {
@@ -150,7 +150,7 @@ bool run_poly2(const std::vector<std::int64_t>& x, const std::vector<std::int64_
     args.push_back(InputArg::from_share(Share(std::move(ws.second))));
     return mul2.online(ctx, std::move(args));
   };
-  scl::test::sim::run_pair_collect(&z0, &z1, sim.ctx0(), sim.ctx1(), run0, run1);
+  sharea::test::sim::run_pair_collect(&z0, &z1, sim.ctx0(), sim.ctx1(), run0, run1);
   if (z0.empty() || z1.empty() || z0[0].size() != ne) {
     return false;
   }
@@ -165,7 +165,7 @@ bool run_poly2(const std::vector<std::int64_t>& x, const std::vector<std::int64_
 // ---- 1. 注册表元数据 ----
 void test_registry_metadata() {
   bool has_poly = false;
-  for (const auto& meta : scl::list_backends("mul2")) {
+  for (const auto& meta : sharea::list_backends("mul2")) {
     if (meta.id.backend_name == "poly") {
       has_poly = true;
       CHECK(meta.security == SecurityLevel::kSemiHonest);
@@ -246,9 +246,9 @@ void test_poly2_vs_naive_chain() {
   std::vector<std::uint64_t> xu{static_cast<std::uint64_t>(xv)},
       yu{static_cast<std::uint64_t>(yv)}, wu{static_cast<std::uint64_t>(wv)};
   std::vector<std::uint64_t> mx{7}, my{11}, mw{13};
-  auto xs = scl::split_secret<Z64, Plain>(xu.data(), mx.data(), 1);
-  auto ys = scl::split_secret<Z64, Plain>(yu.data(), my.data(), 1);
-  auto ws = scl::split_secret<Z64, Plain>(wu.data(), mw.data(), 1);
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mx.data(), 1);
+  auto ys = sharea::split_secret<Z64, Plain>(yu.data(), my.data(), 1);
+  auto ws = sharea::split_secret<Z64, Plain>(wu.data(), mw.data(), 1);
 
   SecureMatMul mul_xy({1, 1, 1}, "ot");
   SecureMatMul mul_tw({1, 1, 1}, "ot");
@@ -294,7 +294,7 @@ void test_poly2_vs_naive_chain() {
     a2.push_back(InputArg::from_share(Share(std::move(ws.second))));
     return mul_tw.online(ctx, std::move(a2));
   };
-  scl::test::sim::run_pair_collect(&z0, &z1, sim.ctx0(), sim.ctx1(), chain0, chain1);
+  sharea::test::sim::run_pair_collect(&z0, &z1, sim.ctx0(), sim.ctx1(), chain0, chain1);
   CHECK(!z0.empty() && !z1.empty());
   // SCL_WRAPAROUND: 环加法（reveal），有意环绕。
   const std::uint64_t naive = z0[0][0] + z1[0][0];
@@ -313,9 +313,9 @@ void test_material_shortage() {
   // 三份独立拆分（份额不可拷贝/复用——Share move-only）。
   std::vector<std::uint64_t> xu(4, 100), yu(4, 200), wu(4, 300);
   std::vector<std::uint64_t> mx(4, 7), my(4, 11), mw(4, 13);
-  auto xs = scl::split_secret<Z64, Plain>(xu.data(), mx.data(), 4);
-  auto ys = scl::split_secret<Z64, Plain>(yu.data(), my.data(), 4);
-  auto ws = scl::split_secret<Z64, Plain>(wu.data(), mw.data(), 4);
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mx.data(), 4);
+  auto ys = sharea::split_secret<Z64, Plain>(yu.data(), my.data(), 4);
+  auto ws = sharea::split_secret<Z64, Plain>(wu.data(), mw.data(), 4);
 
   // 单方直接调用（不经 run_pair——acquire 在通信前，单方调用无死锁；
   // ops_test 的 test_material_shortage 同模式）。
@@ -342,8 +342,8 @@ void test_input_rejects() {
 
   // 少输入（2 个）——个数校验（外壳先拒：kInvalidArgument）。
   {
-    auto xs = scl::split_secret<Z64, Plain>(xu.data(), mx.data(), ne);
-    auto ys = scl::split_secret<Z64, Plain>(yu.data(), my.data(), ne);
+    auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mx.data(), ne);
+    auto ys = sharea::split_secret<Z64, Plain>(yu.data(), my.data(), ne);
     SecurePolyMul2 mul2(static_cast<std::uint32_t>(ne), "poly");
     CHECK(mul2.meta() != nullptr);
     std::vector<InputArg> args;
@@ -356,7 +356,7 @@ void test_input_rejects() {
   // 非 kShare 输入（LocalPlain 混入——P2 明文泄露级编排错误的显式拒绝：
   // kind != kShare → 外壳 kShapeMismatch）。
   {
-    auto xs = scl::split_secret<Z64, Plain>(xu.data(), mx.data(), ne);
+    auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mx.data(), ne);
     SecurePolyMul2 mul2(static_cast<std::uint32_t>(ne), "poly");
     CHECK(mul2.meta() != nullptr);
     std::vector<std::uint64_t> yv(ne, 1);

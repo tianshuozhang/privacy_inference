@@ -5,12 +5,12 @@
 #include "crypto/prg/aes_ref.h"
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::fss {
+namespace sharea::crypto::fss {
 
 namespace {
 
 // 单块 AES 后端（§7.2 运行时分发——M2-6.3-9 性能优化：NEON/ref）。
-auto g_block_fn = scl::crypto::prg::select_block_backend();
+auto g_block_fn = sharea::crypto::prg::select_block_backend();
 
 // 布局（与 dcf.cpp 同构；层数 16）。
 constexpr std::size_t kWordParty = 0;
@@ -44,7 +44,7 @@ void seed_to_words(const Seed128& s, std::uint64_t* w2) noexcept {
 }
 
 void expand_node(const Seed128& s, Seed128& l, Seed128& r) noexcept {
-  namespace prg_ns = scl::crypto::prg;
+  namespace prg_ns = sharea::crypto::prg;
   prg_ns::Aes128RoundKeys rk = prg_ns::Aes128RoundKeys::expand(s.b);
   std::uint8_t blk[prg_ns::kAesBlockSize] = {0};
   g_block_fn(rk, blk, l.b);
@@ -85,12 +85,12 @@ inline std::uint8_t bit_correct(std::uint8_t a, std::uint8_t b, std::uint8_t t) 
 }  // namespace
 
 Status dcf16_gen(std::uint16_t alpha, std::uint64_t delta,
-                scl::crypto::prg::Prg& prg, Dcf16Key* key0, Dcf16Key* key1) {
+                sharea::crypto::prg::Prg& prg, Dcf16Key* key0, Dcf16Key* key1) {
   if (key0 == nullptr || key1 == nullptr) {
     return Status::err({SclErrorCode::kInvalidArgument, "dcf16_gen: null key output"});
   }
-  scl::SecretVec w0(dcf16_key_words());
-  scl::SecretVec w1(dcf16_key_words());
+  sharea::SecretVec w0(dcf16_key_words());
+  sharea::SecretVec w1(dcf16_key_words());
   w0[kWordParty] = 0;
   w1[kWordParty] = 1;
 
@@ -214,7 +214,7 @@ Status dcf16_gen(std::uint16_t alpha, std::uint64_t delta,
 }
 
 std::uint64_t dcf16_eval(const Dcf16Key& key, std::uint16_t x) noexcept {
-  const scl::SecretVec& w = key.words();
+  const sharea::SecretVec& w = key.words();
 
   Seed128 s{};
   words_to_seed(&w[kWordSeed], s);
@@ -265,4 +265,4 @@ std::uint64_t dcf16_eval(const Dcf16Key& key, std::uint16_t x) noexcept {
   return acc;
 }
 
-}  // namespace scl::crypto::fss
+}  // namespace sharea::crypto::fss

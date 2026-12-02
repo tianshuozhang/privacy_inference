@@ -5,18 +5,18 @@
 
 #include "registry/backend.h"
 
-namespace scl::ops {
+namespace sharea::ops {
 
 SecureMatMul::SecureMatMul(MatMulShape shape, const char* backend_name) noexcept
     : m_shape(shape) {
   // 注册表 lookup + 工厂构造 + bind（shape 绑定经 IBackendKernel::bind 的
   // 类型擦除 params 传递——本壳定义 params 类型 MatMulShape，后端实现侧
   // down cast；契约：bind 调用内完成拷贝）。
-  const BackendMeta* meta = scl::lookup("matmul", backend_name);
+  const BackendMeta* meta = sharea::lookup("matmul", backend_name);
   if (meta == nullptr) {
     return;  // 未绑定态（offline 首报）
   }
-  auto mk = scl::make_kernel(*meta);
+  auto mk = sharea::make_kernel(*meta);
   if (mk.is_err()) {
     return;
   }
@@ -60,4 +60,4 @@ Result<std::vector<Share>> SecureMatMul::online(PartyCtx& ctx,
   return m_kernel->online(ctx, args.data(), args.size());
 }
 
-}  // namespace scl::ops
+}  // namespace sharea::ops

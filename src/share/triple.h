@@ -23,15 +23,15 @@
 //
 // 依赖方向（§5.1）：share 层零 crypto（check-deps 规则 2）——本头只 include
 // registry/utils。
-#ifndef SCL_SHARE_TRIPLE_H_
-#define SCL_SHARE_TRIPLE_H_
+#ifndef SHAREA_SHARE_TRIPLE_H_
+#define SHAREA_SHARE_TRIPLE_H_
 
 #include <cstddef>
 #include <cstdint>
 
 #include "registry/material.h"
 
-namespace scl::share {
+namespace sharea::share {
 
 // 三元组物料类型注册名（池化物料；s 不入名：triple 是环份额、无 s 相关
 // 随机域——区别于 trunc 物料）。
@@ -77,6 +77,6 @@ inline Shape relu_material_shape(std::size_t n, std::size_t dcf_key_words) noexc
   return sh;
 }
 
-}  // namespace scl::share
+}  // namespace sharea::share
 
-#endif  // SCL_SHARE_TRIPLE_H_
+#endif  // SHAREA_SHARE_TRIPLE_H_

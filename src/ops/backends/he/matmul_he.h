@@ -73,8 +73,8 @@
 //
 // 注册：SCL_REGISTER_BACKEND("matmul", "he", ...)（cpp 文件尾）；
 // meta：SecurityLevel = kSemiHonest、auth_compat = kPlain。
-#ifndef SCL_OPS_BACKENDS_HE_MATMUL_HE_H_
-#define SCL_OPS_BACKENDS_HE_MATMUL_HE_H_
+#ifndef SHAREA_OPS_BACKENDS_HE_MATMUL_HE_H_
+#define SHAREA_OPS_BACKENDS_HE_MATMUL_HE_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -87,7 +87,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 // MatMulHeBackend：("matmul", "he") 后端（BFV 密文×明文，M2 参考实现）。
 //
@@ -120,9 +120,9 @@ class MatMulHeBackend final : public IBackendKernel {
   std::uint32_t m_n = 0;
   bool m_offline_done = false;
   std::unique_ptr<crypto::he::HeContext> m_he;  // 本方 HE 上下文
-  std::unique_ptr<scl::SecretVec> m_seed;      // 掩码种子（双方一致，§4.2）
+  std::unique_ptr<sharea::SecretVec> m_seed;      // 掩码种子（双方一致，§4.2）
 };
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
-#endif  // SCL_OPS_BACKENDS_HE_MATMUL_HE_H_
+#endif  // SHAREA_OPS_BACKENDS_HE_MATMUL_HE_H_

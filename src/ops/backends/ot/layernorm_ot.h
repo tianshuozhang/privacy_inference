@@ -72,8 +72,8 @@
 // 注册：SCL_REGISTER_BACKEND("layernorm", "ot", ...)（cpp 尾）；
 // meta：SecurityLevel = kSemiHonest、auth_compat = kPlain。
 // VerifySession：online 首尾 begin/finish_online 透传（M4 校验注入点）。
-#ifndef SCL_OPS_BACKENDS_OT_LAYERNORM_OT_H_
-#define SCL_OPS_BACKENDS_OT_LAYERNORM_OT_H_
+#ifndef SHAREA_OPS_BACKENDS_OT_LAYERNORM_OT_H_
+#define SHAREA_OPS_BACKENDS_OT_LAYERNORM_OT_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -84,7 +84,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 // LayerNormOtBackend：("layernorm", "ot") 后端。
 //
@@ -121,6 +121,6 @@ class LayerNormOtBackend final : public IBackendKernel {
   VerifySession m_verify;
 };
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
-#endif  // SCL_OPS_BACKENDS_OT_LAYERNORM_OT_H_
+#endif  // SHAREA_OPS_BACKENDS_OT_LAYERNORM_OT_H_

@@ -7,7 +7,7 @@
 #include <string>
 #include <unordered_map>
 
-namespace scl {
+namespace sharea {
 
 namespace {
 
@@ -59,4 +59,4 @@ MaterialTypeId register_material_type(std::string_view name) {
   return r.value();
 }
 
-}  // namespace scl
+}  // namespace sharea

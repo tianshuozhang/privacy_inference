@@ -16,7 +16,7 @@
 #include "crypto/prg/aes_ref.h"
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::ot {
+namespace sharea::crypto::ot {
 
 namespace {
 
@@ -31,7 +31,7 @@ std::size_t derive_col_len(std::size_t mprime) noexcept {
 // H(i, v16)：AES_{v}(blk(i))（iknp.h 头注公式）。
 void iknp_mask_hash(std::uint64_t i, const std::uint8_t* v16,
                     std::uint8_t* out16) noexcept {
-  namespace prg_ns = scl::crypto::prg;
+  namespace prg_ns = sharea::crypto::prg;
   std::uint8_t blk[prg_ns::kAesBlockSize] = {0};
   blk[0] = 0x49;  // 域分离（IKNP）
   for (int b = 0; b < 8; ++b) {
@@ -68,7 +68,7 @@ Status IknpSender::base_ot_step1(const std::uint8_t* c_frame, std::size_t num_ot
   m_mprime = derive_mprime(num_ot);
   m_col_len = derive_col_len(m_mprime);
   // s ←$ {0,1}^κ（Prg；独立 OS 种子流）。
-  scl::crypto::prg::Prg prg;
+  sharea::crypto::prg::Prg prg;
   m_s.resize(kIknpKappa / 8);
   prg.fill(m_s.data(), 2);  // 16B = 2 个 uint64 字
   // s 的字节视图（get_bit 的 LSB-first 打包按字节）。
@@ -95,7 +95,7 @@ SCL_CT_ANNOTATE
 static Status iknp_sender_base_ot_step2(std::size_t col_len, const std::uint8_t* s16,
                                          std::vector<NpReceiver>& np_base,
                                          const std::uint8_t* e_frame,
-                                         scl::SecretVec& q_rows, std::size_t mprime) {
+                                         sharea::SecretVec& q_rows, std::size_t mprime) {
   // 解每对：m_{s_j} = T_{*,j} ⊕ (s_j·r)（NP 解密在实例内剥 KDF）。
   std::vector<std::uint8_t> sel_buf(col_len);
   q_rows.assign(mprime * 2, 0);  // mprime 行 × 16B = mprime×2 个 uint64 字
@@ -151,8 +151,8 @@ Status IknpSender::kos_make_chi(std::uint8_t* chi_frame) {
     return Status::err({SclErrorCode::kInvalidArgument, "iknp: base_ot_step1 first"});
   }
   // χ ←$ {0,1}^{m'}（Prg；字节语义 0/1）。
-  scl::crypto::prg::Prg prg;
-  scl::SecretVec words((m_mprime + 63) / 64);
+  sharea::crypto::prg::Prg prg;
+  sharea::SecretVec words((m_mprime + 63) / 64);
   prg.fill(words.data(), words.size());
   const auto* bits = reinterpret_cast<const std::uint8_t*>(words.data());
   for (std::size_t i = 0; i < m_mprime; ++i) {
@@ -248,8 +248,8 @@ IknpReceiver::IknpReceiver() noexcept = default;
 // [[clang::annotate("scl-constant-time")]]
 SCL_CT_ANNOTATE
 static Status iknp_receiver_base_ot_step2(std::size_t mprime, std::size_t col_len,
-                                           const scl::SecretVec& t_rows,
-                                           const scl::SecretVec& r_bits,
+                                           const sharea::SecretVec& t_rows,
+                                           const sharea::SecretVec& r_bits,
                                            std::vector<NpSender>& np_base,
                                            const std::uint8_t* pk_frame,
                                            std::uint8_t* e_frame) {
@@ -302,7 +302,7 @@ Status IknpReceiver::base_ot_step1(const std::uint8_t* choices, std::size_t num_
   m_mprime = derive_mprime(num_ot);
   m_col_len = derive_col_len(m_mprime);
   // r（choice 向量 m'-bit）与 T（m' 行 × 16B）：Prg（独立 OS 种子流）。
-  scl::crypto::prg::Prg prg;
+  sharea::crypto::prg::Prg prg;
   const std::size_t r_words = (m_col_len + 7) / 8;
   m_r.resize(r_words);
   for (std::size_t i = 0; i < m_r.size(); ++i) {
@@ -333,7 +333,7 @@ Status IknpReceiver::base_ot_step1(const std::uint8_t* choices, std::size_t num_
   }
   // T 行随机化（m'×16B = m'×2 字）。
   m_t.assign(m_mprime * 2, 0);
-  scl::crypto::prg::Prg t_prg;  // 独立流（T 与 r 不同实例）
+  sharea::crypto::prg::Prg t_prg;  // 独立流（T 与 r 不同实例）
   t_prg.fill(m_t.data(), m_mprime * 2);
   // κ 个 NP payload 方实例（C 帧；实例存活到 step2）。
   m_np_base.clear();
@@ -467,4 +467,4 @@ Status iknp_joint_ot(const std::uint8_t* choices, std::size_t num_ot,
   return Status::ok();
 }
 
-}  // namespace scl::crypto::ot
+}  // namespace sharea::crypto::ot

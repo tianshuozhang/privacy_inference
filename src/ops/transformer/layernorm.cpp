@@ -4,15 +4,15 @@
 
 #include <utility>
 
-namespace scl::ops {
+namespace sharea::ops {
 
 SecureLayerNorm::SecureLayerNorm(std::uint32_t n, const char* backend_name) noexcept
     : m_n(n) {
-  const BackendMeta* meta = scl::lookup("layernorm", backend_name);
+  const BackendMeta* meta = sharea::lookup("layernorm", backend_name);
   if (meta == nullptr) {
     return;
   }
-  auto mk = scl::make_kernel(*meta);
+  auto mk = sharea::make_kernel(*meta);
   if (mk.is_err()) {
     return;
   }
@@ -63,4 +63,4 @@ Result<std::vector<Share>> SecureLayerNorm::online(PartyCtx& ctx,
   return m_kernel->online(ctx, args.data(), args.size());
 }
 
-}  // namespace scl::ops
+}  // namespace sharea::ops

@@ -59,8 +59,8 @@
 // CT 标注（§4.1：OT 扩展掩码路径）：receiver 侧列掩码构造（T_{*,j} ⊕ r——r
 // 秘密，掩码路径）与 sender 侧 y 掩码（q_i ⊕ b·s——s 秘密）为 SCL_CT 函数
 // （ct-inventory 登记）。接收侧 y_{r_i} 选择用掩码算术（无 if(r_i)）。
-#ifndef SCL_CRYPTO_OT_IKNP_H_
-#define SCL_CRYPTO_OT_IKNP_H_
+#ifndef SHAREA_CRYPTO_OT_IKNP_H_
+#define SHAREA_CRYPTO_OT_IKNP_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -71,7 +71,7 @@
 #include "utils/result.h"
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::ot {
+namespace sharea::crypto::ot {
 
 // 安全参数（Base OT 对数 = 矩阵列宽）。
 inline constexpr std::size_t kIknpKappa = 128;
@@ -132,9 +132,9 @@ private:
   std::size_t m_num_ot = 0;
   std::size_t m_mprime = 0;   // m' = m + kKosCheckRows
   std::size_t m_col_len = 0;  // ceil(m'/8)
-  scl::SecretVec m_s;         // s ∈ {0,1}^κ（LSB-first 打包 16B）
-  scl::SecretVec m_q;         // Q（m' 行 × 16B，行存储）
-  scl::SecretVec m_chi;       // χ（m' 字节 0/1）
+  sharea::SecretVec m_s;         // s ∈ {0,1}^κ（LSB-first 打包 16B）
+  sharea::SecretVec m_q;         // Q（m' 行 × 16B，行存储）
+  sharea::SecretVec m_chi;       // χ（m' 字节 0/1）
   // Base OT choice 方实例（持每对 NP 秘密 r_j；跨 step1→step2 存活）。
   std::vector<NpReceiver> m_np_base;
   bool m_have_q = false;
@@ -173,9 +173,9 @@ private:
   std::size_t m_num_ot = 0;
   std::size_t m_mprime = 0;
   std::size_t m_col_len = 0;
-  scl::SecretVec m_t;    // T（m' 行 × 16B，行存储）
-  scl::SecretVec m_r;    // r（LSB-first 打包 col_len 字节）
-  scl::SecretVec m_chi;  // χ（m' 字节 0/1；kos_check 生成并公开）
+  sharea::SecretVec m_t;    // T（m' 行 × 16B，行存储）
+  sharea::SecretVec m_r;    // r（LSB-first 打包 col_len 字节）
+  sharea::SecretVec m_chi;  // χ（m' 字节 0/1；kos_check 生成并公开）
   // Base OT payload 方实例（持每对 NP 秘密 a_j；跨 step1→step2 存活）。
   std::vector<NpSender> m_np_base;
 };
@@ -186,6 +186,6 @@ private:
                                    const std::uint8_t* msgs0, const std::uint8_t* msgs1,
                                    std::uint8_t* out_mb);
 
-}  // namespace scl::crypto::ot
+}  // namespace sharea::crypto::ot
 
-#endif  // SCL_CRYPTO_OT_IKNP_H_
+#endif  // SHAREA_CRYPTO_OT_IKNP_H_

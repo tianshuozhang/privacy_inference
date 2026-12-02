@@ -5,7 +5,7 @@
 #   rand( / srand( / random( / std::random_device / mt19937
 # GoogleTest 框架文件豁免（其内部实现使用平台随机）。
 # 豁免（§4.3 合法源）：getrandom( 系统调用是 prg::seed_from_os 的 OS 熵源
-# 入口（唯一合法随机源 scl::crypto::prg 的种子来源）——负向先行排除。
+# 入口（唯一合法随机源 sharea::crypto::prg 的种子来源）——负向先行排除。
 #
 # 用法：tools/check-random.sh [仓库根目录]
 # 退出码：0 = 通过；1 = 发现违规；2 = 用法错误
@@ -41,7 +41,7 @@ for dir in "${SCAN_DIRS[@]}"; do
 done
 
 if [ "$fail_count" -gt 0 ]; then
-  echo "check-random: $fail_count 个文件含违规随机源（唯一合法随机源：scl::crypto::prg）" >&2
+  echo "check-random: $fail_count 个文件含违规随机源（唯一合法随机源：sharea::crypto::prg）" >&2
   exit 1
 fi
 

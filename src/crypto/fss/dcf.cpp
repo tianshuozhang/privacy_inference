@@ -8,14 +8,14 @@
 #include "crypto/prg/aes_ref.h"
 #include "utils/secure_wipe.h"
 
-namespace scl::crypto::fss {
+namespace sharea::crypto::fss {
 
 namespace {
 
 // 单块 AES 后端（§7.2 运行时分发，一次决策——aarch64 → NEON CE；x86 → ref）。
 // DCF eval 的逐层 expand 调此函数指针——M2-6.3-9 性能债修复核心：
 // 从 ref S-box 查表（~10μs/block）切换到 NEON CE（~20ns/block）。
-auto g_block_fn = scl::crypto::prg::select_block_backend();
+auto g_block_fn = sharea::crypto::prg::select_block_backend();
 
 // ---- key 布局（与 dcf.h 注记一致）----
 constexpr std::size_t kWordParty = 0;
@@ -52,7 +52,7 @@ void seed_to_words(const Seed128& s, std::uint64_t* w2) noexcept {
 // PRG₂ expand：L = AES_s(0^16)，R = AES_s(0x01‖0^15)（域分离双块）。
 // 经运行时分发后的单块 AES（NEON/ref——M2-6.3-9 性能优化）。
 void expand_node(const Seed128& s, Seed128& l, Seed128& r) noexcept {
-  namespace prg_ns = scl::crypto::prg;
+  namespace prg_ns = sharea::crypto::prg;
   prg_ns::Aes128RoundKeys rk = prg_ns::Aes128RoundKeys::expand(s.b);
   std::uint8_t blk[prg_ns::kAesBlockSize] = {0};
   g_block_fn(rk, blk, l.b);
@@ -100,12 +100,12 @@ inline std::uint8_t bit_correct(std::uint8_t a, std::uint8_t b, std::uint8_t t) 
 // ---- Gen（沿 α 路径；构造推导见 dcf.h 头注）----
 
 Status dcf_gen(std::uint64_t alpha, std::uint64_t delta,
-               scl::crypto::prg::Prg& prg, DcfKey* key0, DcfKey* key1) {
+               sharea::crypto::prg::Prg& prg, DcfKey* key0, DcfKey* key1) {
   if (key0 == nullptr || key1 == nullptr) {
     return Status::err({SclErrorCode::kInvalidArgument, "dcf_gen: null key output"});
   }
-  scl::SecretVec w0(dcf_key_words());
-  scl::SecretVec w1(dcf_key_words());
+  sharea::SecretVec w0(dcf_key_words());
+  sharea::SecretVec w1(dcf_key_words());
   w0[kWordParty] = 0;
   w1[kWordParty] = 1;
 
@@ -335,4 +335,4 @@ std::uint64_t dcf_eval(const DcfKey& key, std::uint64_t x) noexcept {
   return dcf_eval_words(key.words().data(), x);
 }
 
-}  // namespace scl::crypto::fss
+}  // namespace sharea::crypto::fss

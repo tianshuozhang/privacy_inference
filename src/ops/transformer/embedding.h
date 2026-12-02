@@ -27,8 +27,8 @@
 // ops/backends/ot/embedding_ot.h 头注）：r 每份物料一次性使用（不可重用）。
 //
 // 输出：单元素 vector{y = T[x] 的本方份额（cols 元素，定点 s）}。
-#ifndef SCL_OPS_TRANSFORMER_EMBEDDING_H_
-#define SCL_OPS_TRANSFORMER_EMBEDDING_H_
+#ifndef SHAREA_OPS_TRANSFORMER_EMBEDDING_H_
+#define SHAREA_OPS_TRANSFORMER_EMBEDDING_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -40,7 +40,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops {
+namespace sharea::ops {
 
 // EmbeddingParams：bind 的类型擦除参数（壳定义、后端拷贝——LayerNormParams
 // 同模式）。
@@ -77,6 +77,6 @@ class SecureEmbedding {
   std::unique_ptr<IBackendKernel> m_kernel;
 };
 
-}  // namespace scl::ops
+}  // namespace sharea::ops
 
-#endif  // SCL_OPS_TRANSFORMER_EMBEDDING_H_
+#endif  // SHAREA_OPS_TRANSFORMER_EMBEDDING_H_

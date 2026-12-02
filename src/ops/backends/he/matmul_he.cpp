@@ -10,7 +10,7 @@
 #include "registry/backend.h"   // SCL_REGISTER_BACKEND（仅 .cpp，§4.7）
 #include "runtime/channel.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 namespace {
 
@@ -272,7 +272,7 @@ BackendMeta MatMulHeBackend::meta() const {
   return m;
 }
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
 // ---- 静态注册（coding-standard §4.7）----
-SCL_REGISTER_BACKEND("matmul", "he", ::scl::ops::backends::MatMulHeBackend)
+SCL_REGISTER_BACKEND("matmul", "he", ::sharea::ops::backends::MatMulHeBackend)

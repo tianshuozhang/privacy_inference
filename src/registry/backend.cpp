@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace scl {
+namespace sharea {
 
 std::size_t BackendIdHash::operator()(const BackendId& id) const noexcept {
   // hash 组合（boost::hash_combine 风格；仅用于注册表 key，无安全语义）。
@@ -127,4 +127,4 @@ void reset_registry_for_test() {
   registry_instance().clear();
 }
 
-}  // namespace scl
+}  // namespace sharea

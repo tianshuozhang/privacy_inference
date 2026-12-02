@@ -5,14 +5,14 @@
 #include <cstring>
 #include <vector>
 
-namespace scl::crypto::garble {
+namespace sharea::crypto::garble {
 
 // ---- MillionaireGarbler::setup ----
 Status MillionaireGarbler::setup(std::uint64_t a, std::size_t d,
-                                 scl::crypto::prg::Prg& prg,
+                                 sharea::crypto::prg::Prg& prg,
                                  GarbledCircuit* gc,
-                                 scl::SecretVec* active_labels_a,
-                                 scl::SecretVec* active_labels_const) {
+                                 sharea::SecretVec* active_labels_a,
+                                 sharea::SecretVec* active_labels_const) {
   if (gc == nullptr || active_labels_a == nullptr ||
       active_labels_const == nullptr || d == 0 || d > 64) {
     return Status::err({SclErrorCode::kInvalidArgument,
@@ -63,7 +63,7 @@ Status MillionaireGarbler::setup(std::uint64_t a, std::size_t d,
 // ---- MillionaireEvaluator::evaluate ----
 Status MillionaireEvaluator::evaluate(std::uint64_t b, std::size_t d,
                                       const GarbledCircuit& gc,
-                                      const scl::SecretVec& active_labels_all,
+                                      const sharea::SecretVec& active_labels_all,
                                       std::uint8_t* result) {
   if (result == nullptr || d == 0 || d > 64) {
     return Status::err({SclErrorCode::kInvalidArgument,
@@ -75,7 +75,7 @@ Status MillionaireEvaluator::evaluate(std::uint64_t b, std::size_t d,
   // active_labels_all 应含全线 active label（前 2d input + 3 常量 + 中间线 0）。
   //   简化：直接调 Evaluator::eval（active_labels_all 覆盖 num_wires）。
   Evaluator evaluator;
-  scl::SecretVec out_label;
+  sharea::SecretVec out_label;
   Status st = evaluator.eval(gc, active_labels_all, &out_label);
   if (st.is_err()) {
     return st;
@@ -85,4 +85,4 @@ Status MillionaireEvaluator::evaluate(std::uint64_t b, std::size_t d,
   return Status::ok();
 }
 
-}  // namespace scl::crypto::garble
+}  // namespace sharea::crypto::garble

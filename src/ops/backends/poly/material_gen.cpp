@@ -6,13 +6,13 @@
 
 #include "ops/backends/poly/poly2.h"  // poly2_material_shape（物料 shape 契约）
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 namespace {
 
 // 份额化追加（dealer 视角：随机值 -> 两半追加；<v>_0 = mask、<v>_1 = v − mask；
 // 与 ot/material_gen.cpp 同模式——poly 侧自有副本，不跨后端目录 include 实现细节）。
-void share_split_append(scl::crypto::prg::Prg& prg, const std::uint64_t* v,
+void share_split_append(sharea::crypto::prg::Prg& prg, const std::uint64_t* v,
                         std::size_t n, SecretVec& out0, SecretVec& out1) {
   SecretVec mask(n);
   prg.fill(mask.data(), n);
@@ -33,7 +33,7 @@ MaterialHandle make_handle(const Shape& shape, SecretVec&& data) {
 }  // namespace
 
 std::pair<MaterialHandle, MaterialHandle> make_poly2_material_pair(
-    scl::crypto::prg::Prg& prg, std::size_t n) {
+    sharea::crypto::prg::Prg& prg, std::size_t n) {
   // A1/B1/B2 明文（SecretVec：dealer 视角的随机秘密，出函数前全部份额化——
   // 7 段物料是 {A1,B1,B2} 及其确定函数，共享同一组底层随机）。
   SecretVec a1(n), b1(n), b2(n);
@@ -67,4 +67,4 @@ std::pair<MaterialHandle, MaterialHandle> make_poly2_material_pair(
           make_handle(poly2_material_shape(n), std::move(out1))};
 }
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends

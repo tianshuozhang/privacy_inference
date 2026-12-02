@@ -20,8 +20,8 @@
 #include "crypto/prg/prg.h"
 #include "utils/result.h"
 
-using namespace scl;
-using namespace scl::crypto::ot;
+using namespace sharea;
+using namespace sharea::crypto::ot;
 
 namespace {
 
@@ -36,11 +36,11 @@ int g_failures = 0;
   } while (0)
 
 // 测试 PRG（固定种子，可复现；§4.3 测试专用）。
-scl::crypto::prg::Prg make_test_prg(unsigned domain) {
+sharea::crypto::prg::Prg make_test_prg(unsigned domain) {
   const std::uint8_t seed[16] = {0x4f, 0x54, 0x54, 0x45, 0x53, 0x54, 0x30, 0x30,
                                  0x00, 0x00, 0x00, 0x00, static_cast<std::uint8_t>(domain),
                                  0x00, 0x00, 0x00};
-  return scl::crypto::prg::Prg(seed).derive_child(domain, 0);
+  return sharea::crypto::prg::Prg(seed).derive_child(domain, 0);
 }
 
 // ---- 1. Base OT 双视角：sender 侧独立 ----

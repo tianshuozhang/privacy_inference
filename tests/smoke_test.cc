@@ -35,37 +35,37 @@ namespace {
     }                                                                     \
   } while (0)
 
-scl::Result<int> ok_value(int v) { return scl::Result<int>::ok(v); }
+sharea::Result<int> ok_value(int v) { return sharea::Result<int>::ok(v); }
 
-scl::Result<int> err_value() {
-  return scl::Result<int>::err(
-      {scl::SclErrorCode::kInvalidArgument, "smoke: invalid argument"});
+sharea::Result<int> err_value() {
+  return sharea::Result<int>::err(
+      {sharea::SclErrorCode::kInvalidArgument, "smoke: invalid argument"});
 }
 
-scl::Status ok_status() { return scl::Status::ok(); }
+sharea::Status ok_status() { return sharea::Status::ok(); }
 
-scl::Status err_status() {
-  return scl::Status::err(
-      {scl::SclErrorCode::kMaterialShortage, "smoke: material shortage"});
+sharea::Status err_status() {
+  return sharea::Status::err(
+      {sharea::SclErrorCode::kMaterialShortage, "smoke: material shortage"});
 }
 
 // SCL_TRY 用于返回 Result<T> 的函数（错误透传）
-scl::Result<int> try_result_consumer(int mode) {
+sharea::Result<int> try_result_consumer(int mode) {
   SCL_TRY(auto x, mode == 0 ? ok_value(41) : err_value());
-  return scl::Result<int>::ok(x + 1);
+  return sharea::Result<int>::ok(x + 1);
 }
 
 // SCL_TRY 用于返回 Status 的函数
-scl::Status try_status_consumer(int mode) {
+sharea::Status try_status_consumer(int mode) {
   SCL_TRY(auto x, mode == 0 ? ok_value(7) : err_value());
   SCL_TEST_CHECK(x == 7);
-  return scl::Status::ok();
+  return sharea::Status::ok();
 }
 
 // SCL_UNWRAP：只关心失败与否
-scl::Status unwrap_consumer(int mode) {
+sharea::Status unwrap_consumer(int mode) {
   SCL_UNWRAP(mode == 0 ? ok_status() : err_status());
-  return scl::Status::ok();
+  return sharea::Status::ok();
 }
 
 int test_result_basic() {
@@ -76,7 +76,7 @@ int test_result_basic() {
 
   auto r_err = err_value();
   SCL_TEST_CHECK(r_err.is_err());
-  SCL_TEST_CHECK(r_err.error().code == scl::SclErrorCode::kInvalidArgument);
+  SCL_TEST_CHECK(r_err.error().code == sharea::SclErrorCode::kInvalidArgument);
   SCL_TEST_CHECK(r_err.error().msg == "smoke: invalid argument");
 
   // move 语义
@@ -96,7 +96,7 @@ int test_status() {
 
   auto err = err_status();
   SCL_TEST_CHECK(err.is_err());
-  SCL_TEST_CHECK(err.error().code == scl::SclErrorCode::kMaterialShortage);
+  SCL_TEST_CHECK(err.error().code == sharea::SclErrorCode::kMaterialShortage);
   return 0;
 }
 
@@ -109,7 +109,7 @@ int test_try_macros() {
   // err 路径：Result<int> -> Result<int> 错误透传（消息不重写，§5.2）
   auto r2 = try_result_consumer(1);
   SCL_TEST_CHECK(r2.is_err());
-  SCL_TEST_CHECK(r2.error().code == scl::SclErrorCode::kInvalidArgument);
+  SCL_TEST_CHECK(r2.error().code == sharea::SclErrorCode::kInvalidArgument);
   SCL_TEST_CHECK(r2.error().msg == "smoke: invalid argument");
 
   // Status 返回 + Result 输入（SCL_TRY）
@@ -123,7 +123,7 @@ int test_try_macros() {
 }
 
 int test_secure_buffer() {
-  scl::SecureBuffer<std::uint64_t, 4> buf;
+  sharea::SecureBuffer<std::uint64_t, 4> buf;
   SCL_TEST_CHECK(buf.empty());
   SCL_TEST_CHECK(buf.size() == 0);
   SCL_TEST_CHECK(buf.capacity() == 4);
@@ -135,7 +135,7 @@ int test_secure_buffer() {
   SCL_TEST_CHECK(buf[1] == 0x2222222222222222ULL);
 
   // move 构造：目的缓冲接管数据，源缓冲字节全 0（§4.2：move 后源清零）
-  scl::SecureBuffer<std::uint64_t, 4> dst(std::move(buf));
+  sharea::SecureBuffer<std::uint64_t, 4> dst(std::move(buf));
   SCL_TEST_CHECK(dst.size() == 2);
   SCL_TEST_CHECK(dst[0] == 0x1111111111111111ULL);
   SCL_TEST_CHECK(dst[1] == 0x2222222222222222ULL);
@@ -147,7 +147,7 @@ int test_secure_buffer() {
   SCL_TEST_CHECK(buf.size() == 0);
 
   // move 赋值同语义
-  scl::SecureBuffer<std::uint64_t, 4> dst2;
+  sharea::SecureBuffer<std::uint64_t, 4> dst2;
   dst2.push_back(0xdeadbeefdeadbeefULL);
   dst2 = std::move(dst);
   SCL_TEST_CHECK(dst2.size() == 2);
@@ -161,17 +161,17 @@ int test_secure_buffer() {
 int test_secure_zero() {
   std::uint8_t bytes[16];
   std::memset(bytes, 0xAB, sizeof(bytes));
-  scl::secure_zero(bytes, sizeof(bytes));
+  sharea::secure_zero(bytes, sizeof(bytes));
   for (std::size_t i = 0; i < sizeof(bytes); ++i) {
     SCL_TEST_CHECK(bytes[i] == 0);
   }
 
   // 边界：空指针/零长度不崩溃
-  scl::secure_zero(nullptr, 0);
+  sharea::secure_zero(nullptr, 0);
 
   // 多字擦除
   std::uint64_t words[4] = {1, 2, 3, 4};
-  scl::secure_zero(words, sizeof(words));
+  sharea::secure_zero(words, sizeof(words));
   for (auto w : words) {
     SCL_TEST_CHECK(w == 0);
   }
@@ -179,7 +179,7 @@ int test_secure_zero() {
 }
 
 int test_secret_vec() {
-  scl::SecretVec v;
+  sharea::SecretVec v;
   v.push_back(0x0123456789abcdefULL);
   v.push_back(0xfedcba9876543210ULL);
   SCL_TEST_CHECK(v.size() == 2);

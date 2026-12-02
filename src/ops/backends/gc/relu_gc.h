@@ -52,8 +52,8 @@
 // 1. 4-row garbled AND（非严格半门单密文）——通信量更大（half_gate.h 头注）。
 // 2. 半诚实安全（evaluator 诚实份额化 d——恶意 evaluator 可传错误 d_0）。
 // 3. 在线通信量远大于 fss（正确性优先，报告如实对比）。
-#ifndef SCL_OPS_BACKENDS_GC_RELU_GC_H_
-#define SCL_OPS_BACKENDS_GC_RELU_GC_H_
+#ifndef SHAREA_OPS_BACKENDS_GC_RELU_GC_H_
+#define SHAREA_OPS_BACKENDS_GC_RELU_GC_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -63,7 +63,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops::backends {
+namespace sharea::ops::backends {
 
 // ReluGcBackend：("relu", "gc") 后端（Millionaires' GC + Beaver 组合）。
 class ReluGcBackend final : public IBackendKernel {
@@ -91,6 +91,6 @@ class ReluGcBackend final : public IBackendKernel {
   unsigned m_scale = 0;
 };
 
-}  // namespace scl::ops::backends
+}  // namespace sharea::ops::backends
 
-#endif  // SCL_OPS_BACKENDS_GC_RELU_GC_H_
+#endif  // SHAREA_OPS_BACKENDS_GC_RELU_GC_H_

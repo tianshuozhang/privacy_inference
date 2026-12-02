@@ -27,9 +27,9 @@
 #include "share/truncation.h"
 #include "utils/result.h"
 
-using namespace scl;
-using scl::AdditiveShareZ64Plain;
-using scl::BooleanSharePlain;
+using namespace sharea;
+using sharea::AdditiveShareZ64Plain;
+using sharea::BooleanSharePlain;
 
 namespace {
 
@@ -44,11 +44,11 @@ int g_failures = 0;
   } while (0)
 
 // ---- 测试 PRG（固定种子，可复现）----
-scl::crypto::prg::Prg make_test_prg(unsigned domain) {
+sharea::crypto::prg::Prg make_test_prg(unsigned domain) {
   const std::uint8_t seed[16] = {0x43, 0x4F, 0x4E, 0x56, 0x45, 0x52, 0x54, 0x54,
                                  0x45, 0x00, 0x00, 0x00, static_cast<std::uint8_t>(domain),
                                  0x00, 0x00, 0x00};
-  return scl::crypto::prg::Prg(seed).derive_child(domain, 0);
+  return sharea::crypto::prg::Prg(seed).derive_child(domain, 0);
 }
 
 // ---- daBit 物料 dealer（生成两方一致的 daBit 对）----
@@ -56,8 +56,8 @@ scl::crypto::prg::Prg make_test_prg(unsigned domain) {
 // Boolean 份额 <b>_B（两方 XOR = b）。
 // data 布局（每方）：[<b>_A(0), <b>_B(0), <b>_A(1), <b>_B(1), ...]（2*n_bits）。
 void dealer_put_dabits(MaterialPool& mat0, MaterialPool& mat1,
-                       scl::crypto::prg::Prg& prg, std::size_t n_bits) {
-  const MaterialTypeId mt = scl::share::dabit_material_type();
+                       sharea::crypto::prg::Prg& prg, std::size_t n_bits) {
+  const MaterialTypeId mt = sharea::share::dabit_material_type();
   Shape sh;
   sh.dims[0] = static_cast<std::uint32_t>(n_bits);
   sh.ndim = 1;
@@ -95,8 +95,8 @@ void dealer_put_dabits(MaterialPool& mat0, MaterialPool& mat1,
 
 // ---- 截断物料 dealer（复用 share_test 模式，受限域 ρ）----
 void dealer_put_trunc(MaterialPool& mat0, MaterialPool& mat1,
-                      scl::crypto::prg::Prg& prg, std::size_t n, unsigned s) {
-  const MaterialTypeId mt = scl::share::trunc_material_type(s);
+                      sharea::crypto::prg::Prg& prg, std::size_t n, unsigned s) {
+  const MaterialTypeId mt = sharea::share::trunc_material_type(s);
   Shape sh;
   sh.dims[0] = static_cast<std::uint32_t>(n);
   sh.ndim = 1;
@@ -131,7 +131,7 @@ struct ConvertThreadCtx {
 };
 
 void run_a2b_thread(ConvertThreadCtx* ctx) {
-  auto r = scl::share::a2b(*ctx->in, *ctx->party, *ctx->pool);
+  auto r = sharea::share::a2b(*ctx->in, *ctx->party, *ctx->pool);
   if (r.is_ok()) {
     *ctx->out_b = std::move(r.value());
   } else {
@@ -142,7 +142,7 @@ void run_a2b_thread(ConvertThreadCtx* ctx) {
 
 void run_b2a_thread(ConvertThreadCtx* ctx) {
   // b2a 用 in_b（需另设 ctx 字段或复用——简化：用独立 ctx）。
-  auto r = scl::share::b2a(*ctx->out_b, *ctx->party, *ctx->pool);
+  auto r = sharea::share::b2a(*ctx->out_b, *ctx->party, *ctx->pool);
   if (r.is_ok()) {
     *ctx->out_a = std::move(r.value());
   } else {
@@ -160,7 +160,7 @@ struct DetTruncThreadCtx {
 };
 
 void run_det_trunc_thread(DetTruncThreadCtx* ctx) {
-  auto r = scl::share::deterministic_trunc_share(*ctx->in, ctx->s, *ctx->party,
+  auto r = sharea::share::deterministic_trunc_share(*ctx->in, ctx->s, *ctx->party,
                                                   *ctx->pool);
   if (r.is_ok()) {
     *ctx->out = std::move(r.value());
@@ -179,7 +179,7 @@ struct TruncThreadCtx {
 };
 
 void run_trunc_thread(TruncThreadCtx* ctx) {
-  auto r = scl::share::trunc_share(*ctx->in, ctx->s, *ctx->party, *ctx->pool);
+  auto r = sharea::share::trunc_share(*ctx->in, ctx->s, *ctx->party, *ctx->pool);
   if (r.is_ok()) {
     *ctx->out = std::move(r.value());
   } else {
@@ -206,7 +206,7 @@ void test_a2b_b2a_roundtrip() {
       x[i] = words[i];
       mask[i] = words[i] ^ 0x3c3c3c3c3c3c3c3cULL;
     }
-    auto [x0, x1] = scl::split_secret<Z64, Plain>(x.data(), mask.data(), n);
+    auto [x0, x1] = sharea::split_secret<Z64, Plain>(x.data(), mask.data(), n);
 
     // A2B 物料：n*64 daBit 入双方池。
     dealer_put_dabits(mat0, mat1, prg, n * 64);
@@ -260,7 +260,7 @@ void test_det_trunc_against_plaintext() {
       x[i] = (words[i] & 1) ? (0 - mag) : mag;        // 随机符号（补码取负）
       mask[i] = words[i] ^ 0x3c3c3c3c3c3c3c3cULL;
     }
-    auto [x0, x1] = scl::split_secret<Z64, Plain>(x.data(), mask.data(), n);
+    auto [x0, x1] = sharea::split_secret<Z64, Plain>(x.data(), mask.data(), n);
 
     // 确定性截断物料：仅 A2B n*64 daBit（B2A 零物料零通信）。
     dealer_put_dabits(mat0, mat1, prg, n * 64);
@@ -276,7 +276,7 @@ void test_det_trunc_against_plaintext() {
 
     AdditiveShareZ64Plain y = y0.reveal_local(y1);
     for (std::size_t i = 0; i < n; ++i) {
-      const std::uint64_t expect = scl::share::arith_shift_public(x[i], s);
+      const std::uint64_t expect = sharea::share::arith_shift_public(x[i], s);
       CHECK(y[i] == expect);
     }
   }
@@ -303,7 +303,7 @@ void test_cross_trunc_consistency() {
       x[i] = (words[i] & 1) ? (0 - mag) : mag;
       mask[i] = words[i] ^ 0x3c3c3c3c3c3c3c3cULL;
     }
-    auto [x0, x1] = scl::split_secret<Z64, Plain>(x.data(), mask.data(), n);
+    auto [x0, x1] = sharea::split_secret<Z64, Plain>(x.data(), mask.data(), n);
 
     // 概率截断物料（受限域 ρ）+ 确定性截断物料（仅 A2B daBit；B2A 零物料）。
     dealer_put_trunc(mat0, mat1, prg, n, s);
@@ -350,7 +350,7 @@ void test_bench_communication() {
 
     std::vector<std::uint64_t> x(n, 0x1000), mask(n);
     prg.fill(mask.data(), n);
-    auto [x0, x1] = scl::split_secret<Z64, Plain>(x.data(), mask.data(), n);
+    auto [x0, x1] = sharea::split_secret<Z64, Plain>(x.data(), mask.data(), n);
 
     AdditiveShareZ64Plain y0, y1;
     TruncThreadCtx c0{&x0, &y0, &p0, &mat0, s};
@@ -386,7 +386,7 @@ void test_bench_communication() {
 
     std::vector<std::uint64_t> x(n, 0x1000), mask(n);
     prg.fill(mask.data(), n);
-    auto [x0, x1] = scl::split_secret<Z64, Plain>(x.data(), mask.data(), n);
+    auto [x0, x1] = sharea::split_secret<Z64, Plain>(x.data(), mask.data(), n);
 
     AdditiveShareZ64Plain y0, y1;
     DetTruncThreadCtx c0{&x0, &y0, &p0, &mat0, s};

@@ -33,8 +33,8 @@
 //   pool.offline(ctx);   // trunc 物料预检（两路径均需，见上）
 //   auto y = pool.online(ctx, {InputArg(x_share)});
 //   // y：[C, out_h, out_w] 份额（定点 s 域——avg 语义）。
-#ifndef SCL_OPS_POOL_POOL_H_
-#define SCL_OPS_POOL_POOL_H_
+#ifndef SHAREA_OPS_POOL_POOL_H_
+#define SHAREA_OPS_POOL_POOL_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -44,7 +44,7 @@
 #include "share/erased.h"
 #include "utils/result.h"
 
-namespace scl::ops {
+namespace sharea::ops {
 
 // PoolParams：AvgPool 的形状/步长参数（M2：stride=kernel 的重叠池化是
 // 后续扩展；本任务 stride=k_h/k_w 的标准不重叠池化 + 任意窗口形状）。
@@ -92,6 +92,6 @@ class SecureAvgPool {
   bool m_valid = false;
 };
 
-}  // namespace scl::ops
+}  // namespace sharea::ops
 
-#endif  // SCL_OPS_POOL_POOL_H_
+#endif  // SHAREA_OPS_POOL_POOL_H_
