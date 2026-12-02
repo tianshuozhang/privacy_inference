@@ -33,6 +33,31 @@ target_include_directories(bench_relu PRIVATE
   ${CMAKE_SOURCE_DIR}/tests)
 target_compile_features(bench_relu PRIVATE cxx_std_20)
 
+# bench_transformer / bench_bert：M3-6.4-6 Transformer 微基准 + BERT 端到端
+# 基准（development-plan.md §6.4-6、§4.3；schema benchmarks/SCHEMA.md）。
+# bench_transformer：gelu/softmax/layernorm/embedding/ln_fused 微基准（ot 后端，
+# 代表形状见驱动头注）；bench_bert：合成 BERT-mini 端到端（e2e，自包含权重）。
+# 链接同 bench_relu 条目（scl_ops scl_share scl_prg；不含 he 后端——ot only）。
+add_executable(bench_transformer
+  bench_transformer.cpp
+  bench_framework.cpp)
+target_link_libraries(bench_transformer PRIVATE scl_ops scl_share scl_prg)
+target_include_directories(bench_transformer PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/benchmarks
+  ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(bench_transformer PRIVATE cxx_std_20)
+
+add_executable(bench_bert
+  bench_bert.cpp
+  bench_framework.cpp)
+target_link_libraries(bench_bert PRIVATE scl_ops scl_share scl_prg)
+target_include_directories(bench_bert PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/benchmarks
+  ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(bench_bert PRIVATE cxx_std_20)
+
 # bench_pika_comparison：M2-6.3-8 Pika/Cheetah 口径对比表（§6.3-8、§3.1、§4.2）。
 # 跑代表性 matmul-ot/matmul-he/relu-fss/relu-gc 微基准（ResNet-50 per-layer shape），
 # 输出我们的数字 vs Pika 论文数字的对比表（JSON+CSV + stderr 人类可读表）。

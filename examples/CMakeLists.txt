@@ -19,3 +19,13 @@ target_include_directories(cifar_resnet PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/tests)
 target_compile_features(cifar_resnet PRIVATE cxx_std_20)
+
+# bert_base：M3-6.4-5 BERT 端到端示例（embedding → [ln_fused → gelu(→截6位)
+# → ln_fused] ×2 → 输出投影全链两方仿真 vs 明文 oracle 对拍；合成权重
+# BERT-mini——降级/容差预算声明见 .cc 头注）。
+add_executable(bert_base bert_base/bert_base.cc)
+target_link_libraries(bert_base PRIVATE scl_ops scl_share scl_prg)
+target_include_directories(bert_base PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/tests)
+target_compile_features(bert_base PRIVATE cxx_std_20)
