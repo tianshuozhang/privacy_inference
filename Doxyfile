@@ -1,0 +1,43 @@
+# Doxyfile 1.9.x — libsharea API 文档生成配置（M5-6.6-2）
+# 用法：doxygen Doxyfile（输出 docs/api-html/ 与 docs/api-xml/）
+# 命名空间口径：sharea::（代码）；宏前缀 SCL_（API 稳定面）。
+
+PROJECT_NAME           = "libsharea"
+PROJECT_NUMBER         = 0.1.0
+PROJECT_BRIEF          = "kernel-level, protocol-pluggable secure inference library"
+
+INPUT                  = src README.md
+RECURSIVE              = YES
+EXCLUDE_PATTERNS       = */backends/he/he_bfv* */legacy/*
+# （he_bfv 头含 seal.h——Doxygen 无该依赖头解析噪声；legacy 只读存档）
+
+OUTPUT_DIRECTORY       = docs/api
+GENERATE_HTML           = YES
+GENERATE_LATEX         = NO
+GENERATE_XML           = YES
+
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = YES
+CASE_SENSE_NAMES       = YES
+
+# 源注释风格：库内头注是中文块注释（/// 与 // 混用）——Doxygen 以
+# /** */ 与 /// 为文档注释；头注顶部的设计推导以 @internal 风格保留。
+INPUT_FILTER           =
+FILTER_PATTERNS        =
+
+FILE_PATTERNS          = *.h *.cpp *.cc *.md
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+PREDEFINED             = SCL_TRYN2(decl,expr)=decl SCL_TRYN3(decl,expr)=decl \
+                         SCL_TRYN4(decl,expr)=decl SCL_TRYN5(decl,expr)=decl \
+                         SCL_TRYN6(decl,expr)=decl SCL_CT_ANNOTATE= \
+                         SCL_REGISTER_BACKEND(op,proto,Class)=
+
+HAVE_DOT               = NO
+DOT_IMAGE_FORMAT       = svg
+CALL_GRAPH             = NO
+
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = NO
