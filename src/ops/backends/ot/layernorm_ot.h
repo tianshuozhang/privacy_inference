@@ -13,13 +13,14 @@
 // 阶段 B（v̂）：<v̂>_i = <x>_i − <μ>_i（本地环减）。
 // 阶段 C（var）：
 //   <v̂²>_i = Beaver(v̂, v̂)（逐元素，raw scale 2s）→ 本地求和 → ×q₁（scale 3s）
-//   → trunc 2s 位 → <var>_i（scale s，= Σv̂²/n）。
+//   → trunc 2s 位 → <var>_i（scale s，= Σv̂²/n）（截断位数 = 3s − s = 2s——
+//   归 trunc(2s) 桶，物料键按 trunc_material_type(2s) 计）。
 // 阶段 D（Goldsmidt 开方，全部标量份额运算，Beaver 乘法）：
 //   z₀ = σ̂ = 1.0（公开常数 2^s 份额化：P0 持 2^s、P1 持 0）；
 //   每轮（共 k = 10 轮 = 6 轮 σ 路径 + 4 轮 1/σ 精化）：
 //     z²  = Beaver(z, z)（raw scale 2s，不截断——作为下步操作数）；
 //     w   = Beaver(var, z²)（raw scale 3s）→ trunc 2s 位 → u（scale s，u = var·z²）；
-//     g   = (3−u)·2^s 的份额（P0 吸收公开常数 3·2^s、P1 取负 u 份额）
+//     g   = (3−u)·2^s 的份额（P0 吸收公开常数 3·2^s、双方各持 −<u>_i）
 //           → trunc 1 位 → h（scale s，h = (3−u)/2）；
 //     z   = trunc(Beaver(z, h), s)（scale s）——即 z ← z·(3−v·z²)/2 的份额版。
 //   6 轮后：σ = trunc(Beaver(var, z), s)（var·z = √var；任务书规定的 σ 路径
@@ -51,9 +52,10 @@
 //   triple_material_type(), triple_shape(31)    × 1   [阶段 D：10 轮 × 3 Beaver 槽
 //                                                     + σ 终乘 1 槽 = 31 个标量
 //                                                     triple 槽，布局 [A(31); B(31); C(31)]]
-//   trunc_material_type(s),  shape(1) × 12  [μ / var / 每轮 z_new（10 轮）]
+//   trunc_material_type(s),  shape(1) × 11  [μ / 每轮 z_new（10 轮）]
 //   trunc_material_type(s),  shape(n) × 2   [p / q 的向量截断]
-//   trunc_material_type(2s), shape(1) × 10  [每轮 u = trunc(var·z², 2s)]
+//   trunc_material_type(2s), shape(1) × 11  [var（Σv̂²·q₁ raw scale 3s 的
+//                                             2s 位截断）+ 每轮 u = trunc(var·z², 2s)]
 //   trunc_material_type(1),  shape(1) × 10  [每轮 h = trunc((3−u)/2, 1)]
 //
 // ============ 正确性（份额代数，逐条） ============

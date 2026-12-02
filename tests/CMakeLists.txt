@@ -180,6 +180,9 @@ add_test(NAME poly_test COMMAND poly_test)
 # 明文对拍（GELU |x|<6 域含段边界 ±2 邻域 case + PBT 100；Softmax 受限域
 # (−1,0.8) n=8（后端头注声明的 Newton 收敛域）角落 case + PBT 100；预算 2^-6）、
 # 物料短缺（kMaterialShortage）。纯模拟无 SEAL 依赖（Linux he 门控外——全平台）。
+# M3-6.4-3 追加：LayerNorm 受限域明文对拍（var 落 Goldschmidt 精度带 + PBT 100）、
+# Embedding token id 明文对拍（reveal 表行 exact-match + PBT 100）、
+# matmul→LN 融合组（("lnfused","ot") vs 分步链 reveal 对拍一致 + PBT 100）。
 add_executable(transformer_test transformer_test.cc)
 target_link_libraries(transformer_test PRIVATE scl_ops scl_share scl_prg)
 target_include_directories(transformer_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)

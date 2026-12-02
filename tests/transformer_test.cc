@@ -12,6 +12,13 @@
 //    收敛域）：固定 case（全 −1/全 0.8/全 0/交错/含 0 元素）+ PBT 100 随机；
 //    oracle：z_i = exp(x_i)/Σ exp(x_j)（std::exp double）；max err < 2^-6；
 // 4. 物料短缺错误路径（kMaterialShortage）：gelu/softmax 各一（无 triple 物料）。
+// 5. [M3-6.4-3 追加组] LayerNorm/Embedding/融合对拍：
+//    - LayerNorm：受限域明文对拍（x O(1)——var 落后端头注 Goldschmidt 精度带
+//      [0.02, 2.9]；容差 2^-6 对齐 GELU/Softmax 口径）+ PBT 100；
+//    - Embedding：token id 明文对拍（reveal 表行；协议精确——exact-match
+//      1-ulp 内）+ PBT 100 随机 token（r-mask 每轮新物料）；
+//    - 融合组：("lnfused","ot") 注册元数据 + matmul→LN 融合 vs 分步链
+//      reveal 对拍一致（M=2/K=3/N=8 固定 case + PBT 100）。
 //
 // 形式：独立 assert main（对齐 ops_test.cc；GoogleTest 不引入）；固定种子 Prg。
 #include <cmath>
@@ -23,7 +30,10 @@
 #include <vector>
 
 #include "crypto/prg/prg.h"
+#include "ops/transformer/embedding.h"
 #include "ops/transformer/gelu.h"
+#include "ops/transformer/layernorm.h"
+#include "ops/transformer/ln_fused.h"
 #include "ops/transformer/softmax.h"
 #include "registry/backend.h"
 #include "runtime/party_ctx.h"
@@ -35,11 +45,17 @@
 #include "utils/result.h"
 
 // 后端实现头（SCL_REGISTER_BACKEND 所在 TU 的链接锚）。
+#include "ops/backends/ot/embedding_ot.h"
 #include "ops/backends/ot/gelu_ot.h"
+#include "ops/backends/ot/layernorm_ot.h"
+#include "ops/backends/ot/ln_fused_ot.h"
 #include "ops/backends/ot/softmax_ot.h"
 
 using namespace sharea;
+using sharea::ops::SecureEmbedding;
 using sharea::ops::SecureGELU;
+using sharea::ops::SecureLayerNorm;
+using sharea::ops::SecureLayerNormFused;
 using sharea::ops::SecureSoftmax;
 using sharea::test::sim::SimPair;
 
@@ -52,6 +68,18 @@ namespace {
 }();
 [[maybe_unused]] const volatile bool scl_tu_anchor_softmax_ot = [] {
   sharea::ops::backends::SoftmaxOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
+}();
+[[maybe_unused]] const volatile bool scl_tu_anchor_layernorm_ot = [] {
+  sharea::ops::backends::LayerNormOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
+}();
+[[maybe_unused]] const volatile bool scl_tu_anchor_embedding_ot = [] {
+  sharea::ops::backends::EmbeddingOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
+}();
+[[maybe_unused]] const volatile bool scl_tu_anchor_ln_fused_ot = [] {
+  sharea::ops::backends::LayerNormFusedOtBackend probe;
   return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 
@@ -122,6 +150,26 @@ void test_registry_integration() {
     }
   }
   CHECK(has_softmax_ot);
+
+  bool has_layernorm_ot = false;
+  for (const auto& meta : sharea::list_backends("layernorm")) {
+    if (meta.id.backend_name == "ot") {
+      has_layernorm_ot = true;
+      CHECK(meta.security == SecurityLevel::kSemiHonest);
+      CHECK(meta.auth_compat == AuthId::kPlain);
+    }
+  }
+  CHECK(has_layernorm_ot);
+
+  bool has_embedding_ot = false;
+  for (const auto& meta : sharea::list_backends("embedding")) {
+    if (meta.id.backend_name == "ot") {
+      has_embedding_ot = true;
+      CHECK(meta.security == SecurityLevel::kSemiHonest);
+      CHECK(meta.auth_compat == AuthId::kPlain);
+    }
+  }
+  CHECK(has_embedding_ot);
 }
 
 // ---- GELU 协议执行核心（SimPair 双方 → reveal y，输出 scale 20 解码）----
@@ -381,6 +429,480 @@ void test_material_shortage() {
   }
 }
 
+// ---- 5. LayerNorm 协议执行核心（SimPair 双方 → reveal y，输出 scale 14 解码）----
+// 物料（layernorm_ot.h 头注账单，n 元素）：triple(n) ×3 + triple(31) ×1 +
+// trunc(s,1) ×11 + trunc(s,n) ×2 + trunc(2s,1) ×11 + trunc(1,1) ×10。
+bool run_layernorm(const std::vector<double>& x_in, const std::vector<double>& gamma,
+                   const std::vector<double>& beta, std::vector<double>* y_out) {
+  const unsigned scale = 14;
+  const std::size_t ne = x_in.size();
+  SimPair sim(scale);
+  sim.dealer_put_triples(3, ne);
+  sim.dealer_put_triples(1, 31);           // gold 槽（kGoldSlots = 31）
+  sim.dealer_put_trunc(11, 1, 14);          // μ / 每轮 z_new
+  sim.dealer_put_trunc(2, ne, 14);          // p / q 的向量截断
+  sim.dealer_put_trunc(11, 1, 28);          // var + 每轮 u = trunc(var·z², 2s)
+  sim.dealer_put_trunc(10, 1, 1);           // 每轮 h = trunc((3−u)/2, 1)
+
+  // x 定点编码 + 份额拆分；γ/β 走 server kLocalPlain 形态（client 侧占位零份额
+  // ——layernorm_ot 的 γ/β 契约：kShare 双方份额 或 server kLocalPlain）。
+  std::vector<std::uint64_t> xu(ne), mask(ne);
+  for (std::size_t i = 0; i < ne; ++i) {
+    xu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(x_in[i] * 16384.0)));
+    mask[i] = 0x5851F42D4C957F2DULL * (i + 1);
+  }
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mask.data(), ne);
+  std::vector<std::uint64_t> gu(ne), bu(ne);
+  for (std::size_t i = 0; i < ne; ++i) {
+    gu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(gamma[i] * 16384.0)));
+    bu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(beta[i] * 16384.0)));
+  }
+
+  SecureLayerNorm ln(static_cast<std::uint32_t>(ne), "ot");
+  if (ln.meta() == nullptr) {
+    return false;
+  }
+  if (ln.offline(sim.ctx0()).is_err() || ln.offline(sim.ctx1()).is_err()) {
+    return false;
+  }
+
+  // γ/β 份额化（server kLocalPlain 形态：P0 明文消费、P1 零份额——
+  // AdditiveShareZ64Plain(ne) 全零即"零份额占位"）。
+  std::vector<Share> y0, y1;
+  auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.first))));
+    if (ctx.is_server()) {
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, gu.data(), ne));
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, bu.data(), ne));
+    } else {
+      SecretVec g0(ne), b0(ne);  // client 零份额占位（kShare 形态）
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(g0)))));
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(b0)))));
+    }
+    return ln.online(ctx, std::move(args));
+  };
+  auto run1 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.second))));
+    if (ctx.is_server()) {
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, gu.data(), ne));
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, bu.data(), ne));
+    } else {
+      SecretVec g0(ne), b0(ne);
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(g0)))));
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(b0)))));
+    }
+    return ln.online(ctx, std::move(args));
+  };
+  sharea::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+  if (y0.empty() || y1.empty() || y0[0].size() != ne) {
+    return false;
+  }
+  // 输出 scale = 14（与输入同域；Goldschmidt 近似——带容差对拍）。
+  y_out->resize(ne);
+  for (std::size_t i = 0; i < ne; ++i) {
+    // SCL_WRAPAROUND: 环加法（reveal），有意环绕。
+    const std::uint64_t g = y0[0][i] + y1[0][i];
+    const std::int64_t g_signed = [&] {
+      if (g >= (std::uint64_t(1) << 63)) {
+        return static_cast<std::int64_t>(g - (std::uint64_t(1) << 63) * 2ULL);
+      }
+      return static_cast<std::int64_t>(g);
+    }();
+    (*y_out)[i] = static_cast<double>(g_signed) / 16384.0;  // 2^14
+  }
+  return true;
+}
+
+// LayerNorm oracle：μ/v̂/var/σ → y = v̂/σ·γ + β（逐元素）。
+std::vector<double> layernorm_ref(const std::vector<double>& x,
+                                   const std::vector<double>& gamma,
+                                   const std::vector<double>& beta) {
+  const std::size_t n = x.size();
+  double mu = 0.0;
+  for (double v : x) {
+    mu += v;
+  }
+  mu /= static_cast<double>(n);
+  double var = 0.0;
+  for (double v : x) {
+    var += (v - mu) * (v - mu);
+  }
+  var /= static_cast<double>(n);
+  const double inv_sigma = 1.0 / std::sqrt(var);
+  std::vector<double> y(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    y[i] = (x[i] - mu) * inv_sigma * gamma[i] + beta[i];
+  }
+  return y;
+}
+
+// ---- 6. LayerNorm 明文对拍（受限域：x O(1) 使 var ∈ 声明精度带
+// [0.02, 2.9]——后端头注 Goldschmidt 精度域声明）----
+void test_layernorm_against_plaintext() {
+  const std::size_t n = 8;
+  // 固定 case：γ=1/β=0 基线 + γ/β 非平凡（域 O(1)；var 落精度带）。
+  const std::vector<double> gamma = {1.0, 0.9, 1.1, 1.0, 0.85, 1.2, 1.0, 0.95};
+  const std::vector<double> beta = {0.1, -0.1, 0.2, 0.0, -0.2, 0.05, 0.0, 0.1};
+  const std::vector<std::vector<double>> cases = {
+      {0.5, -0.5, 0.3, -0.3, 0.4, -0.4, 0.2, -0.2},
+      {1.0, -1.0, 0.8, -0.8, 0.6, -0.6, 0.4, -0.4},
+      {0.0, 0.1, -0.1, 0.2, -0.2, 0.05, -0.05, 0.15},
+      {0.9, 0.9, -0.9, -0.9, 0.5, 0.5, -0.5, -0.5},
+  };
+  for (const auto& xv : cases) {
+    std::vector<double> y;
+    CHECK(run_layernorm(xv, gamma, beta, &y));
+    const std::vector<double> ref = layernorm_ref(xv, gamma, beta);
+    for (std::size_t i = 0; i < n; ++i) {
+      const double err = std::fabs(y[i] - ref[i]);
+      if (err >= 0.015625) {  // 2^-6 预算（对齐 GELU/Softmax 容差口径）
+        std::fprintf(stderr, "transformer_test: layernorm i=%zu y=%.6f ref=%.6f\n", i,
+                     y[i], ref[i]);
+      }
+      CHECK(err < 0.015625);
+    }
+  }
+  // 均值/方差性质抽查（case 0：μ=0、σ≈0.387——oracle 自洽非额外断言）。
+  // PBT：100 轮 × 8 元素（x ∈ (−1,1) 随机——var 落精度带；固定种子 Prg）。
+  auto prg = make_test_prg(0xD3);
+  std::vector<double> xp(n);
+  std::vector<std::uint64_t> words(n);
+  for (int iter = 0; iter < 100; ++iter) {
+    prg.fill(words.data(), n);
+    for (std::size_t i = 0; i < n; ++i) {
+      const double u = static_cast<double>(words[i] >> 8) /
+                       static_cast<double>(std::uint64_t(1) << 56);  // [0,1)
+      xp[i] = 2.0 * u - 1.0;  // (−1, 1)
+    }
+    std::vector<double> y;
+    CHECK(run_layernorm(xp, gamma, beta, &y));
+    const std::vector<double> ref = layernorm_ref(xp, gamma, beta);
+    for (std::size_t i = 0; i < n; ++i) {
+      CHECK(std::fabs(y[i] - ref[i]) < 0.015625);
+    }
+  }
+}
+
+// ---- 7. Embedding 协议执行核心（token id 明文对拍——reveal 表行）----
+// 物料（embedding_ot.h 头注账单，rows×cols 表）：rmask(rows) ×1 +
+// triple_matmul(1, rows, cols) ×2。
+bool run_embedding(std::uint64_t token, const std::vector<double>& table_rows,
+                   std::uint32_t rows, std::uint32_t cols, std::vector<double>* y_out) {
+  const unsigned scale = 14;
+  SimPair sim(scale);
+  // rmask 物料（make_embedding_material_pair 对齐 embedding_ot 的做法——
+  // 物料生成器在 ops/backends/ot/material_gen）。
+  {
+    auto dealer_prg = sharea::test::sim::make_dealer_prg();
+    auto pair = sharea::ops::backends::make_embedding_material_pair(
+        dealer_prg, rows);
+    pair.first.type = sharea::ops::backends::embedding_rmask_material_type();
+    pair.second.type = sharea::ops::backends::embedding_rmask_material_type();
+    sim.mat0().put(std::move(pair.first));
+    sim.mat1().put(std::move(pair.second));
+  }
+  sim.dealer_put_triple_matmul(2, 1, rows, cols);
+
+  // T 定点编码（行主序）。
+  std::vector<std::uint64_t> t(static_cast<std::size_t>(rows) * cols);
+  for (std::size_t i = 0; i < rows * cols; ++i) {
+    t[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(table_rows[i] * 16384.0)));
+  }
+
+  SecureEmbedding emb(rows, cols, "ot");
+  if (emb.meta() == nullptr) {
+    return false;
+  }
+  if (emb.offline(sim.ctx0()).is_err() || emb.offline(sim.ctx1()).is_err()) {
+    return false;
+  }
+
+  std::vector<Share> y0, y1;
+  auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    if (ctx.is_server()) {
+      // server：x 占位零份额（kShare 1 元素）+ T 明文。
+      SecretVec xz(1);
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(xz)))));
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, t.data(), static_cast<std::size_t>(rows) * cols));
+    } else {
+      // client：x = token id 明文标量 + T 占位零份额。
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, &token, 1));
+      SecretVec tz(static_cast<std::size_t>(rows) * cols);
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(tz)))));
+    }
+    return emb.online(ctx, std::move(args));
+  };
+  auto run1 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    if (ctx.is_server()) {
+      SecretVec xz(1);
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(xz)))));
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, t.data(), static_cast<std::size_t>(rows) * cols));
+    } else {
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, &token, 1));
+      SecretVec tz(static_cast<std::size_t>(rows) * cols);
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(tz)))));
+    }
+    return emb.online(ctx, std::move(args));
+  };
+  sharea::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+  if (y0.empty() || y1.empty() || y0[0].size() != cols) {
+    return false;
+  }
+  // 协议精确无截断（embedding_ot.h 头注——exact-match 对拍）。
+  y_out->resize(cols);
+  for (std::size_t j = 0; j < cols; ++j) {
+    // SCL_WRAPAROUND: 环加法（reveal），有意环绕。
+    const std::uint64_t g = y0[0][j] + y1[0][j];
+    // T[x] 的定点编码为无符号幅度域（测试表值 O(1) 正——无符号解码）。
+    (*y_out)[j] = static_cast<double>(g) / 16384.0;  // 2^14
+  }
+  return true;
+}
+
+// ---- 8. Embedding token id 明文对拍（reveal 表行；协议精确）----
+void test_embedding_against_plaintext() {
+  const std::uint32_t rows = 8;
+  const std::uint32_t cols = 4;
+  // 表（行主序）：T[r][j] = (r+1)*10 + (j+1)*0.25——行可区分、值 O(1)。
+  std::vector<double> table_rows(static_cast<std::size_t>(rows) * cols);
+  for (std::uint32_t r = 0; r < rows; ++r) {
+    for (std::uint32_t c = 0; c < cols; ++c) {
+      table_rows[r * cols + c] = static_cast<double>(r + 1) * 10.0 +
+                                 static_cast<double>(c + 1) * 0.25;
+    }
+  }
+  // 固定 token 集（首/尾/中间行）。
+  for (std::uint64_t token : {0u, 1u, 3u, 5u, 7u}) {
+    std::vector<double> y;
+    CHECK(run_embedding(token, table_rows, rows, cols, &y));
+    for (std::uint32_t c = 0; c < cols; ++c) {
+      const double expect = table_rows[static_cast<std::size_t>(token) * cols + c];
+      // exact-match（embedding_ot.h 头注协议精确声明；定点编码往返 1-ulp 内）。
+      CHECK(std::fabs(y[c] - expect) < 1.0 / 16384.0);
+    }
+  }
+  // PBT：100 轮随机 token（固定种子 Prg；r-mask 一次性——每轮新物料）。
+  auto prg = make_test_prg(0xD4);
+  std::uint64_t word = 0;
+  for (int iter = 0; iter < 100; ++iter) {
+    prg.fill(&word, 1);
+    const std::uint64_t token = word % rows;
+    std::vector<double> y;
+    CHECK(run_embedding(token, table_rows, rows, cols, &y));
+    for (std::uint32_t c = 0; c < cols; ++c) {
+      const double expect = table_rows[static_cast<std::size_t>(token) * cols + c];
+      CHECK(std::fabs(y[c] - expect) < 1.0 / 16384.0);
+    }
+  }
+}
+
+// ---- 9. 融合组：matmul→LN 融合 vs 分步链 reveal 对拍一致 ----
+// 分步链 oracle：明文 Y = x·W/2^s 逐行 LayerNorm（matmul_ot + trunc +
+// layernorm_ot 的三段链 reveal 口径）；融合版：SecureLayerNormFused 一次
+// online（融合语义见 ln_fused_ot.h 头注）。
+bool run_ln_fused(const std::vector<double>& x_in,  // M×K 行主序
+                  const std::vector<double>& w_in,  // K×N 行主序（server 明文形态）
+                  const std::vector<double>& gamma, const std::vector<double>& beta,
+                  std::uint32_t M, std::uint32_t K, std::uint32_t N,
+                  std::vector<double>* y_out) {
+  const unsigned scale = 14;
+  const std::size_t mk = static_cast<std::size_t>(M) * K;
+  const std::size_t kn = static_cast<std::size_t>(K) * N;
+  const std::size_t mn = static_cast<std::size_t>(M) * N;
+  SimPair sim(scale);
+  // 物料（ln_fused_ot.h 头注账单）：
+  sim.dealer_put_triple_matmul(1, M, K, N);      // matmul 段
+  sim.dealer_put_triples(3 * M, N);              // 逐行 v̂² / p / q
+  sim.dealer_put_triples(M, 31);                 // 逐行 gold 槽（31）
+  sim.dealer_put_trunc(M, N, 14);                // matmul 段输出重缩放（每行）
+  sim.dealer_put_trunc(11 * M, 1, 14);           // μ / 每轮 z_new
+  sim.dealer_put_trunc(2 * M, N, 14);            // p / q 的向量截断
+  sim.dealer_put_trunc(11 * M, 1, 28);            // var + 每轮 u = trunc(var·z², 2s)
+  sim.dealer_put_trunc(10 * M, 1, 1);             // 每轮 h = trunc((3−u)/2, 1)
+
+  // x 定点编码 + 份额拆分；W/γ/β 走 server kLocalPlain（client 零份额占位）。
+  std::vector<std::uint64_t> xu(mk), mask(mk);
+  for (std::size_t i = 0; i < mk; ++i) {
+    xu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(x_in[i] * 16384.0)));
+    mask[i] = 0x5851F42D4C957F2DULL * (i + 1);
+  }
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mask.data(), mk);
+  std::vector<std::uint64_t> wu(kn), gu(N), bu(N);
+  for (std::size_t i = 0; i < kn; ++i) {
+    wu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(w_in[i] * 16384.0)));
+  }
+  for (std::size_t i = 0; i < N; ++i) {
+    gu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(gamma[i] * 16384.0)));
+    bu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(beta[i] * 16384.0)));
+  }
+
+  sharea::ops::LnFusedParams params{M, K, N};
+  SecureLayerNormFused lnf(params, "ot");
+  if (lnf.meta() == nullptr) {
+    return false;
+  }
+  if (lnf.offline(sim.ctx0()).is_err() || lnf.offline(sim.ctx1()).is_err()) {
+    return false;
+  }
+
+  std::vector<Share> y0, y1;
+  auto make_args = [&](Share&& xshare, bool is_server) -> std::vector<InputArg> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(std::move(xshare)));
+    if (is_server) {
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, wu.data(), kn));
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, gu.data(), N));
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, bu.data(), N));
+    } else {
+      SecretVec wz(kn), gz(N), bz(N);  // client 零份额占位（kShare 形态）
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(wz)))));
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(gz)))));
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(bz)))));
+    }
+    return args;
+  };
+  auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    Share xcopy(AdditiveShareZ64Plain(SecretVec(xs.first.payload())));
+    return lnf.online(ctx, make_args(std::move(xcopy), ctx.is_server()));
+  };
+  auto run1 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    Share xcopy(AdditiveShareZ64Plain(SecretVec(xs.second.payload())));
+    return lnf.online(ctx, make_args(std::move(xcopy), ctx.is_server()));
+  };
+  sharea::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+  if (y0.empty() || y1.empty() || y0[0].size() != mn) {
+    return false;
+  }
+  y_out->resize(mn);
+  for (std::size_t i = 0; i < mn; ++i) {
+    // SCL_WRAPAROUND: 环加法（reveal），有意环绕。
+    const std::uint64_t g = y0[0][i] + y1[0][i];
+    const std::int64_t g_signed = [&] {
+      if (g >= (std::uint64_t(1) << 63)) {
+        return static_cast<std::int64_t>(g - (std::uint64_t(1) << 63) * 2ULL);
+      }
+      return static_cast<std::int64_t>(g);
+    }();
+    (*y_out)[i] = static_cast<double>(g_signed) / 16384.0;  // 2^14
+  }
+  return true;
+}
+
+// 分步链 oracle：Y = x·W（明文 double 域）→ 逐行 LN（对拍融合输出）。
+std::vector<double> ln_fused_ref(const std::vector<double>& x,
+                                 const std::vector<double>& w,
+                                 const std::vector<double>& gamma,
+                                 const std::vector<double>& beta,
+                                 std::uint32_t M, std::uint32_t K, std::uint32_t N) {
+  std::vector<double> y(static_cast<std::size_t>(M) * N, 0.0);
+  for (std::uint32_t i = 0; i < M; ++i) {
+    std::vector<double> row(N, 0.0);
+    for (std::uint32_t j = 0; j < N; ++j) {
+      double acc = 0.0;
+      for (std::uint32_t t = 0; t < K; ++t) {
+        acc += x[i * K + t] * w[t * N + j];
+      }
+      row[j] = acc;
+    }
+    // 行 LN（明文 oracle——layernorm_ref 同式）。
+    double mu = 0.0;
+    for (double v : row) {
+      mu += v;
+    }
+    mu /= static_cast<double>(N);
+    double var = 0.0;
+    for (double v : row) {
+      var += (v - mu) * (v - mu);
+    }
+    var /= static_cast<double>(N);
+    const double inv_sigma = 1.0 / std::sqrt(var);
+    for (std::uint32_t j = 0; j < N; ++j) {
+      y[i * N + j] = (row[j] - mu) * inv_sigma * gamma[j] + beta[j];
+    }
+  }
+  return y;
+}
+
+// ---- 10. 融合组对拍（matmul→LN 融合 vs 分步链 reveal 一致 + 注册表元数据）----
+void test_ln_fused_against_stepwise() {
+  // 注册表元数据（("lnfused","ot") SemiHonest/kPlain）。
+  bool has_lnfused_ot = false;
+  for (const auto& meta : sharea::list_backends("lnfused")) {
+    if (meta.id.backend_name == "ot") {
+      has_lnfused_ot = true;
+      CHECK(meta.security == SecurityLevel::kSemiHonest);
+      CHECK(meta.auth_compat == AuthId::kPlain);
+    }
+  }
+  CHECK(has_lnfused_ot);
+
+  // 融合组：M=2、K=3、N=8（行 var 落 Goldschmidt 精度带——域声明见
+  // ln_fused_ot.h 头注）；W/γ/β 走 server kLocalPlain 形态。
+  const std::uint32_t M = 2, K = 3, N = 8;
+  const std::vector<double> x = {
+      0.5, -0.3, 0.2,   // 行 0
+      -0.4, 0.6, 0.1,   // 行 1
+  };
+  const std::vector<double> w = {
+      0.3, 0.1, -0.2, 0.15, -0.1, 0.25, 0.2, -0.05,
+      0.1, -0.3, 0.2, 0.05, 0.3, -0.15, -0.2, 0.1,
+      0.2, 0.15, 0.1, -0.25, 0.05, 0.3, -0.1, 0.2,
+  };
+  const std::vector<double> gamma = {1.0, 0.9, 1.1, 1.0, 0.85, 1.2, 1.0, 0.95};
+  const std::vector<double> beta = {0.1, -0.1, 0.2, 0.0, -0.2, 0.05, 0.0, 0.1};
+
+  std::vector<double> y;
+  CHECK(run_ln_fused(x, w, gamma, beta, M, K, N, &y));
+  const std::vector<double> ref = ln_fused_ref(x, w, gamma, beta, M, K, N);
+  for (std::size_t i = 0; i < y.size(); ++i) {
+    const double err = std::fabs(y[i] - ref[i]);
+    if (err >= 0.015625) {  // 2^-6 预算（对齐 LN 组容差口径）
+      std::fprintf(stderr, "transformer_test: ln_fused i=%zu y=%.6f ref=%.6f\n", i,
+                   y[i], ref[i]);
+    }
+    CHECK(err < 0.015625);
+  }
+
+  // PBT：100 轮随机（x/W 幅值 O(0.5) 域、固定种子 Prg）。
+  auto prg = make_test_prg(0xD5);
+  const std::size_t mk = static_cast<std::size_t>(M) * K;
+  const std::size_t kn = static_cast<std::size_t>(K) * N;
+  std::vector<std::uint64_t> words(std::max(mk, kn));
+  for (int iter = 0; iter < 100; ++iter) {
+    std::vector<double> xp(mk), wp(kn);
+    prg.fill(words.data(), mk);
+    for (std::size_t i = 0; i < mk; ++i) {
+      const double u = static_cast<double>(words[i] >> 8) /
+                       static_cast<double>(std::uint64_t(1) << 56);
+      xp[i] = 2.0 * u - 1.0;  // (−1, 1)
+    }
+    prg.fill(words.data(), kn);
+    for (std::size_t i = 0; i < kn; ++i) {
+      const double u = static_cast<double>(words[i] >> 8) /
+                       static_cast<double>(std::uint64_t(1) << 56);
+      wp[i] = u - 0.5;  // (−0.5, 0.5)
+    }
+    std::vector<double> yr;
+    CHECK(run_ln_fused(xp, wp, gamma, beta, M, K, N, &yr));
+    const std::vector<double> refr = ln_fused_ref(xp, wp, gamma, beta, M, K, N);
+    for (std::size_t i = 0; i < yr.size(); ++i) {
+      CHECK(std::fabs(yr[i] - refr[i]) < 0.015625);
+    }
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -388,6 +910,9 @@ int main() {
   test_gelu_against_plaintext();
   test_softmax_against_plaintext();
   test_material_shortage();
+  test_layernorm_against_plaintext();
+  test_embedding_against_plaintext();
+  test_ln_fused_against_stepwise();
   if (g_failures == 0) {
     std::printf("transformer_test: PASS (all checks)\n");
     return 0;

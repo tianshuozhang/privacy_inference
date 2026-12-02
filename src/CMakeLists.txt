@@ -194,6 +194,7 @@ add_library(scl_ops_backends STATIC
   ops/backends/ot/softmax_ot.cpp
   ops/backends/ot/layernorm_ot.cpp
   ops/backends/ot/embedding_ot.cpp
+  ops/backends/ot/ln_fused_ot.cpp
   ops/backends/fss/relu_fss.cpp
   ops/backends/fss/material_gen.cpp
   ops/backends/gc/relu_gc.cpp
@@ -214,7 +215,8 @@ add_library(scl_ops STATIC
   ops/transformer/gelu.cpp
   ops/transformer/softmax.cpp
   ops/transformer/layernorm.cpp
-  ops/transformer/embedding.cpp)
+  ops/transformer/embedding.cpp
+  ops/transformer/ln_fused.cpp)
 target_link_libraries(scl_ops PUBLIC scl_ops_backends scl_share scl_runtime scl_registry scl_utils)
 target_include_directories(scl_ops PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_ops PUBLIC cxx_std_20)

@@ -195,12 +195,12 @@ Status LayerNormOtBackend::offline(PartyCtx& ctx, MaterialPool& pool) {
   }
   const std::size_t n = m_n;
   // 池预检（延迟语义同 matmul-ot：物料账单见头注；不足由 online 首报）。
-  // （trunc 物料按 (type, shape) 键预检——数量消费（12×shape(1) 等）由
+  // （trunc 物料按 (type, shape) 键预检——数量消费（11×shape(1) 等）由
   // online 逐次 acquire 保证；stock 只确认键存在性。）
   Shape tsc1, tscn, ts2s1, ts1;
-  tsc1.dims[0] = 1;   tsc1.ndim = 1;   // trunc(s) 的 12 份 shape(1)（μ/var/每轮 z_new）
+  tsc1.dims[0] = 1;   tsc1.ndim = 1;   // trunc(s) 的 11 份 shape(1)（μ/每轮 z_new）
   tscn.dims[0] = static_cast<std::uint32_t>(n);  tscn.ndim = 1;  // trunc(s) 的 2 份 shape(n)（p/q）
-  ts2s1.dims[0] = 1;  ts2s1.ndim = 1;  // trunc(2s) 的 10 份 shape(1)（每轮 u）
+  ts2s1.dims[0] = 1;  ts2s1.ndim = 1;  // trunc(2s) 的 11 份 shape(1)（var + 每轮 u）
   ts1.dims[0] = 1;     ts1.ndim = 1;    // trunc(1) 的 10 份 shape(1)（每轮 h）
   (void)pool.stock(sharea::share::triple_material_type(), sharea::share::triple_shape(n));
   (void)pool.stock(sharea::share::triple_material_type(), sharea::share::triple_shape(kGoldSlots));
@@ -341,7 +341,7 @@ Result<std::vector<Share>> LayerNormOtBackend::online(PartyCtx& ctx, const Input
   // 每轮 z ← z·(3 − var·z²)/2 的份额版（头注公式；槽位 3/轮）：
   //   1) z²  = Beaver_slot(z, z)（raw scale 2s，不截断——下一步操作数）；
   //   2) u   = trunc(var·z², 2s)（raw 3s → scale s）；
-  //   3) h   = trunc((3 − u)/2, 1)（P0 吸收公开常数 6·2^s 的份额代数）；
+  //   3) h   = trunc((3 − u)/2, 1)（P0 吸收公开常数 3·2^s 的份额代数）；
   //   4) z   = trunc(Beaver_slot(z, h), s)。
   for (std::size_t it = 0; it < kGoldIterations; ++it) {
     (void)it;  // 轮计数仅作文档锚（无轮相关分支）
@@ -364,16 +364,20 @@ Result<std::vector<Share>> LayerNormOtBackend::online(PartyCtx& ctx, const Input
     }
     const std::uint64_t u_i = u_tr.value();
 
-    // 3) g = 2·(3−u)·2^s 份额（raw scale s+1）：份额和 = 6·2^s − 2·u——
-    //    P0 侧吸收公开常数 6·2^s、双方侧各持 −2·<u>_i（环代数展开：
-    //    Σ_i(−2·<u>_i) = −2·u）。
+    // 3) g = (3−u)·2^s 份额（scale s）：份额和 = 3·2^s − u_int（u_int 为 u
+    //    的 scale-s 定点值）——P0 侧吸收公开常数 3·2^s、双方侧各持 −<u>_i
+    //    （环代数：Σ_i(−<u>_i) = −u_int）。trunc 1 位后
+    //    Σh = floor((3·2^s − u_int)/2) = (3−u)/2 · 2^s（1-ulp 内）。
+    //    （先前的 −2·<u>_i + 6·2^s 写法使 Σg 翻倍——截断后 h = 3−u，
+    //    迭代不动点移到 √(2/v)，输出产生 √2 增益且 v∈(2,3) 时 u 过冲
+    //    越过 3 使 h 变负、z 逐轮翻号——已修正为与头注一致的单倍代数。）
     SecretVec g_vec = scalar_vec(0);
     {
-      // SCL_WRAPAROUND: 环数乘（公开常数 −2），有意环绕。
-      std::uint64_t base = 0 - 2 * u_i;
+      // SCL_WRAPAROUND: 环数乘（公开常数 −1），有意环绕。
+      std::uint64_t base = 0 - u_i;
       if (is_p0) {
         // SCL_WRAPAROUND: 环加法（公开常数吸收），有意环绕。
-        base += 6 * two_pow_s;
+        base += 3 * two_pow_s;
       }
       g_vec[0] = base;
     }
