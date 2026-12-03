@@ -497,8 +497,15 @@ BackendMeta LayerNormOtBackend::meta() const {
   m.id = BackendId{"layernorm", "ot"};
   m.security = SecurityLevel::kSemiHonest;
   m.auth_compat = AuthId::kPlain;
-  m.cost.comm_online = 1.0;  // 相对基线系数（占位；微基准 M3+ 校准）
-  m.cost.comm_offline = 1.0;
+  // CostModel 校准（债务批次 3，backend.h 注记语义）。数据源：
+  // benchmarks/results/bench_transformer.json（layernorm ot n=768：
+  // online_bytes=99808, online_ns=423033；scl-bench/1.0，NCS aarch64）。
+  // comm_online：每元素 99808/768 = 130 B ÷ 基线 32 B/元素（matmul-ot 64³）≈ 4.06。
+  // lat_online：423033 ns ÷ 基准 345150 ns（matmul-ot 64³ online）≈ 1.23。
+  m.cost.comm_online = 4.06;
+  m.cost.comm_offline = 0.0;  // dealer 模式离线零信道（SCHEMA.md §4-4）
+  m.cost.lat_online = 1.23;
+  m.cost.lat_offline = 0.0;   // dealer 物料生成不计入离线时延
   return m;
 }
 

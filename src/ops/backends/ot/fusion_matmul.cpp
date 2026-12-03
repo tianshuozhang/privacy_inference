@@ -191,9 +191,16 @@ BackendMeta FusionMatMulBackend::meta() const {
   // abort-with-detection 1−2^-64）。
   m.security = SecurityLevel::kMaliciousAbort;
   m.auth_compat = AuthId::kMac;
-  m.cost.comm_online = 2.0;  // 相对系数（e/f 双帧 + MAC 传递本地——
-  // 与 semi-honest 同轮，系数含认证份额搬运）
-  m.cost.comm_offline = 2.0;
+  // CostModel 校准（债务批次 3，backend.h 注记语义）。
+  // comm_online：协议推导（元素级 Beaver e/f 双帧双向 = 32 B/元素 ÷ 基线
+  // 32 B/元素（matmul-ot 64³，matmul_ncs_aarch64.json）= 1.0——MAC 段本地
+  // 组装不上信道，在线通信与 semi-honest 元素级 Beaver 同轮同帧。
+  // lat_online：无实测（fusion 基准 M4-6.5-9 债务）——MAC 段组装本地直算，
+  // 时延近 matmul-ot 元素级 Beaver 路径，系数记 1.0（协议推导下界）。
+  m.cost.comm_online = 1.0;
+  m.cost.comm_offline = 0.0;  // dealer 模式离线零信道（SCHEMA.md §4-4）
+  m.cost.lat_online = 1.0;    // 协议推导待实测（M4-6.5-9 fusion 基准债务）
+  m.cost.lat_offline = 0.0;   // dealer 物料生成不计入离线时延
   return m;
 }
 

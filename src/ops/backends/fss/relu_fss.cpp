@@ -233,8 +233,17 @@ BackendMeta ReluFssBackend::meta() const {
   m.id = BackendId{"relu", "fss"};
   m.security = SecurityLevel::kSemiHonest;
   m.auth_compat = AuthId::kPlain;
-  m.cost.comm_online = 1.0;  // M1 占位（微基准 M2 校准）
-  m.cost.comm_offline = 1.0;
+  // CostModel 校准（债务批次 3，backend.h 注记语义）。数据源：
+  // benchmarks/results/relu_ncs_optimized.txt（relu fss n=1000：online 3225031 ns,
+  // online_bytes=48000；M2-6.3-9 零拷贝+并行版；NCS aarch64）。
+  // comm_online：每元素 48000/1000 = 48 B ÷ 基线 32 B/元素（matmul-ot 64³）
+  // = 1.5（w 帧 16 B + e/f 双帧 32 B/元素双向）。
+  // lat_online：3225031 ns ÷ 基准 345150 ns（matmul-ot 64³ online）≈ 9.34
+  // （DCF 逐 key 树遍历主导；n=10^6 全量 1.88s 见 PROGRESS.md M2 记录）。
+  m.cost.comm_online = 1.5;
+  m.cost.comm_offline = 0.0;  // dealer 模式离线零信道（SCHEMA.md §4-4）
+  m.cost.lat_online = 9.34;
+  m.cost.lat_offline = 0.0;  // dealer 物料生成不计入离线时延
   return m;
 }
 

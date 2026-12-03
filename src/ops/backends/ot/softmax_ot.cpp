@@ -317,8 +317,16 @@ BackendMeta SoftmaxOtBackend::meta() const {
   m.id = BackendId{"softmax", "ot"};
   m.security = SecurityLevel::kSemiHonest;
   m.auth_compat = AuthId::kPlain;
-  m.cost.comm_online = 17.0;  // 相对系数：17 轮 Beaver 帧交换/元素（M3 占位）
-  m.cost.comm_offline = 17.0;
+  // CostModel 校准（债务批次 3，backend.h 注记语义）。数据源：
+  // benchmarks/results/bench_transformer.json（softmax ot n=8 声明域口径：
+  // online_bytes=6528, online_ns=234353；n=768 超域见 transformer_comparison.md 注 a）。
+  // comm_online：每元素 6528/8 = 816 B ÷ 基线 32 B/元素（matmul-ot 64³）= 25.5。
+  // lat_online：234353 ns ÷ 基准 345150 ns ≈ 0.68（声明域 n=8 口径；n=768
+  // 同量级 453 µs 但精度超域不计入）。
+  m.cost.comm_online = 25.5;
+  m.cost.comm_offline = 0.0;  // dealer 模式离线零信道（SCHEMA.md §4-4）
+  m.cost.lat_online = 0.68;
+  m.cost.lat_offline = 0.0;   // dealer 物料生成不计入离线时延
   return m;
 }
 

@@ -334,8 +334,19 @@ BackendMeta ReluGcBackend::meta() const {
   m.id = BackendId{"relu", "gc"};
   m.security = SecurityLevel::kSemiHonest;
   m.auth_compat = AuthId::kPlain;
-  m.cost.comm_online = 10.0;  // M2 占位（gc 通信远大于 fss，报告如实对比）
-  m.cost.comm_offline = 1.0;
+  // CostModel 校准（债务批次 3，backend.h 注记语义）。
+  // comm_online：协议推导（在线帧逐帧核算，无实测 JSON——GC 基准数据 M4+ 债务，
+  // 如实标注）：每元素 w 帧双向 16 B + alpha_r 帧（P0→P1 单向 24 B）+ d0 帧
+  // （P1→P0 单向 8 B）+ e/f 帧双向 16 B = 64 B/元素 ÷ 基线 32 B/元素
+  // （matmul-ot 64³，benchmarks/results/matmul_ncs_aarch64.json）= 2.0。
+  // lat_online：无实测——compare_joint 逐元素 2 次 64-bit GC 比较（半门
+  // garble+eval 软件实现）计算量远高于 fss DCF 之外的路径，系数按下界
+  // > relu-fss 9.34（backend.h 基准）如实记 20.0（协议推导下界 + 保守余量；
+  // 实测基准接入后按 bench_relu GC 行刷新）。
+  m.cost.comm_online = 2.0;
+  m.cost.comm_offline = 0.0;  // dealer 模式离线零信道（SCHEMA.md §4-4）
+  m.cost.lat_online = 20.0;   // 协议推导待实测（GC 基准 M4+ 债务）
+  m.cost.lat_offline = 0.0;   // dealer 物料生成不计入离线时延
   return m;
 }
 

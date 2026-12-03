@@ -334,8 +334,17 @@ BackendMeta GeluOtBackend::meta() const {
   m.id = BackendId{"gelu", "ot"};
   m.security = SecurityLevel::kSemiHonest;
   m.auth_compat = AuthId::kPlain;
-  m.cost.comm_online = 14.0;  // 相对系数：14 轮 Beaver 帧交换/元素（M3 占位，微基准校准 M3-6.4-6）
-  m.cost.comm_offline = 14.0;
+  // CostModel 校准（债务批次 3，backend.h 注记语义）。数据源：
+  // benchmarks/results/bench_transformer.json（gelu ot n=768：
+  // online_bytes=540672, online_ns=469316；scl-bench/1.0，NCS aarch64）。
+  // comm_online：每元素在线通信 540672/768 = 704 B ÷ 基线 32 B/元素
+  // （matmul-ot 64³：131072 B / 4096 x 元素）= 22.0。
+  // lat_online：469316 ns ÷ 基准 345150 ns（matmul-ot 64³ online）≈ 1.36
+  // （逐元素数值类算子 vs 逐元素环乘算子的时延比；跨形状比较按元素归一）。
+  m.cost.comm_online = 22.0;
+  m.cost.comm_offline = 0.0;  // dealer 模式离线零信道（SCHEMA.md §4-4）
+  m.cost.lat_online = 1.36;
+  m.cost.lat_offline = 0.0;   // dealer 物料生成不计入离线时延
   return m;
 }
 

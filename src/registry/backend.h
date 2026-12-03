@@ -50,13 +50,24 @@ enum class AuthId : std::uint8_t {
   kZk,     // [M4] ZK 一致性证明
 };
 
-// CostModel（占位结构，M2 调度器用）：通信量/时延系数 + 离线/在线拆分。
-// 全部为无量纲系数，语义由 M2 调度器定义；M1 仅作为元数据透传。
+// CostModel（债务批次 3 校准，2026-12-03）：通信量/时延系数 + 离线/在线拆分。
+// 全部为无量纲系数，语义冻结如下（M2+ 调度器按此消费）：
+// - comm_online/comm_offline：在线/离线通信量系数，**基线 = matmul-ot**
+//   （同形状实测在线字节 / matmul-ot 同形状在线字节；matmul-ot ≡ 1.0）。
+//   matmul-ot 64x64x64 实测在线 131072 B（benchmarks/results/matmul_ncs_aarch64.json，
+//   scl-bench/1.0，NCS aarch64、SimChannel 双方合计口径）。
+// - lat_online：在线时延系数，基准 = matmul-ot 64x64x64 实测 345 µs（同上
+//   数据源；各后端同"元素量级代表性形状"实测 online 时延 / 345 µs，跨形状
+//   时系数按每元素归一）。
+// 系数是相对量级排序用途（调度器粗排），非精确预测——WAN 场景（netem 塑形）
+// 下通信/时延占比变化未入模（M2+ WAN 基准数据接入后再校准）。
+// 各后端 meta() 的填写值头注逐一注明数据来源 benchmark 文件与形状。
 struct CostModel {
-  double comm_online = 0.0;   // 在线通信量系数（相对基线）
-  double comm_offline = 0.0;  // 离线通信量系数
-  double lat_online = 0.0;   // 在线时延系数
-  double lat_offline = 0.0;  // 离线时延系数
+  double comm_online = 0.0;   // 在线通信量系数（基线 = matmul-ot 同形状实测）
+  double comm_offline = 0.0;  // 离线通信量系数（dealer 模式 M1 记 0——真实离线
+                              // 交互（IKNP/OT 扩展）M2 接入后按实测填）
+  double lat_online = 0.0;   // 在线时延系数（基准 = matmul-ot 64³ 345 µs）
+  double lat_offline = 0.0;  // 离线时延系数（dealer 不计时延，M1 记 0）
 };
 
 // 后端标识：(算子名, 后端名)，如 ("matmul", "he")。

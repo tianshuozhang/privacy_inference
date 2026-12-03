@@ -201,8 +201,16 @@ BackendMeta Poly2Backend::meta() const {
   m.id = BackendId{"mul2", "poly"};
   m.security = SecurityLevel::kSemiHonest;
   m.auth_compat = AuthId::kPlain;
-  m.cost.comm_online = 1.0;  // 相对基线系数（M3 占位；微基准后续校准）
-  m.cost.comm_offline = 1.0;
+  // CostModel 校准（债务批次 3，backend.h 注记语义）。
+  // comm_online：协议推导（在线帧逐帧核算，poly2 无独立 bench 驱动——如实标注）：
+  // 单轮单帧 [e1;f1;e2] 3n 元素双向 = 3·8·2 = 48 B/元素 ÷ 基线 32 B/元素
+  // （matmul-ot 64³，benchmarks/results/matmul_ncs_aarch64.json）= 1.5。
+  // lat_online：无实测——单轮单帧（无逐元素交互），时延近 matmul-ot Beaver
+  // 帧路径量级，系数记 1.0（协议推导下界；poly_test 微基准接入后刷新）。
+  m.cost.comm_online = 1.5;
+  m.cost.comm_offline = 0.0;  // dealer 模式离线零信道（SCHEMA.md §4-4）
+  m.cost.lat_online = 1.0;    // 协议推导待实测
+  m.cost.lat_offline = 0.0;   // dealer 物料生成不计入离线时延
   return m;
 }
 

@@ -199,8 +199,14 @@ BackendMeta MatMulOtBackend::meta() const {
   m.id = BackendId{"matmul", "ot"};
   m.security = SecurityLevel::kSemiHonest;
   m.auth_compat = AuthId::kPlain;
-  m.cost.comm_online = 1.0;  // 相对基线系数（M1 占位；微基准 M2 校准）
-  m.cost.comm_offline = 1.0;
+  // CostModel 基线本体（backend.h 注记语义）：comm ≡ 1.0；lat_online ≡ 1.0
+  // （64³ 实测 online 345 µs）。数据源：benchmarks/results/matmul_ncs_aarch64.json
+  // （matmul ot 64x64x64 online_bytes=131072, online_ns=345150；scl-bench/1.0，
+  // NCS aarch64，SimChannel 双方合计口径，2026-11-30）。
+  m.cost.comm_online = 1.0;
+  m.cost.comm_offline = 0.0;  // dealer 模式离线零信道（SCHEMA.md §4-4；IKNP 真离线 M2+ 按实测再校准）
+  m.cost.lat_online = 1.0;
+  m.cost.lat_offline = 0.0;   // dealer 物料生成不计入离线时延（SCHEMA.md §4-4）
   return m;
 }
 

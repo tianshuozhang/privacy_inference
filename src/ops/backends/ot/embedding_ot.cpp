@@ -291,8 +291,18 @@ BackendMeta EmbeddingOtBackend::meta() const {
   m.id = BackendId{"embedding", "ot"};
   m.security = SecurityLevel::kSemiHonest;
   m.auth_compat = AuthId::kPlain;
-  m.cost.comm_online = 1.0;  // 相对基线系数（占位；微基准 M3+ 校准）
-  m.cost.comm_offline = 1.0;
+  // CostModel 校准（债务批次 3，backend.h 注记语义）。数据源：
+  // benchmarks/results/bench_transformer.json（embedding ot 1000x768：
+  // online_bytes=24608000, online_ns=22306940；scl-bench/1.0，NCS aarch64）。
+  // comm_online：每元素 24608000/(1000·768) = 32.04 B ÷ 基线 32 B/元素
+  // （matmul-ot 64³）≈ 1.0（每输出元素 1 Beaver 帧行选择，与 matmul-ot
+  // 每 x 元素通信同量级）。
+  // lat_online：22306940 ns ÷ 基准 345150 ns（matmul-ot 64³ online）≈ 64.6
+  // （形状 768000 元素 >> 4096；逐元素时延略高于纯环乘）。
+  m.cost.comm_online = 1.0;
+  m.cost.comm_offline = 0.0;  // dealer 模式离线零信道（SCHEMA.md §4-4）
+  m.cost.lat_online = 64.6;
+  m.cost.lat_offline = 0.0;   // dealer 物料生成不计入离线时延
   return m;
 }
 
