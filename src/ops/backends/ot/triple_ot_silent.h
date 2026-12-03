@@ -102,6 +102,40 @@ namespace sharea::ops::backends {
 [[nodiscard]] Result<MaterialHandle> make_triple_pair_silent(
     std::size_t n, sharea::crypto::prg::Prg& prg, PartyCtx& ctx);
 
+// ============ 矩阵级推广（make_triple_matmul_silent；批次 1 债务） ============
+// 元素级 raw correlate 直构的矩阵积推广：C = A·B 的交叉项 X1 = a0·b1、
+// X2 = a1·b0 是矩阵积（A 份额 M×K、B 份额 K×N）。**选型分析（如实）**：
+// - Gilboa 全外积直构：A 的位分解 × B 全部 KN 值 = 64·K²·MN OT——外积含
+//   C 元素之外的 K−1 倍冗余积项，K 倍劣，弃；
+// - 逐 (i,j) 输出元素循环（每元素独立 phase）：OT 数同 64·K·MN，但 DH 帧
+//   （C+PK 2×32KB）/e 帧/KOS 每相位固定开销 ×MN 次——劣一个量级以上，弃；
+// - **本实现（单 phase 批量矩阵直构）**：X1[i][j] = Σ_k a0[i][k]·b1[k][j]
+//   按 (i,k,l)（l = a0 元素位）展开——choice = a0 的 64 位分解（64·MK OT，
+//   **与 N 无关**）；sender 的 KN 个 B 列值经 ρ 帧多值承载：同一 OT 关联
+//   (pad, r) 对 N 个输出列复用——恒等式 pad + r·(x0−x1+v) = x0 + r·v 对
+//   任意 sender 值 v 逐值成立（(x1−x0) 项逐值对消），多值 ρ 不扩大泄漏面
+//   （ρ^{(j)} 间共享的 x0−x1 是 PRF 输出差，与单值版同掩蔽假设族）。
+// 成本量级（两相位合计，实测口径见 triple_ot_test 组 5）：
+//   OT 数 = 128·M·K（与 N 无关——B 的 KN 值不占 OT）；
+//   ρ 帧（唯一在线帧）= 2×64·M·K·N·8B = 1024·MKN B（比元素级宽 N 倍——
+//   多值承载的代价）；DH 帧 4×32KB、e 帧 2×4KB（silent 家族恒定项）。
+// 帧序与元素级 run_silent_phase 逐帧一致（仅 ρ 帧加宽 N 倍）。
+//
+// 熵声明（矩阵级更强约束，如实登记）：A 份额**整矩阵**联合熵 ≤ κ−1 =
+// 127 bit（同一 r_base 派生——元素级是每组 n 元素 ≤127bit，矩阵级是全
+// MK 元素联合受限）；逐元素/成对均匀仍成立（每元素是 r_base 的 64 个
+// 线性独立泛函，Beaver 在线消费按元素独立）。联合熵敏感场景用 dealer 版
+// make_triple_matmul（全熵）。
+//
+// 输出布局与 dealer 版 make_triple_matmul 完全一致（[A(MK); B(KN); C(MN)]
+// 行主序、池化键同 triple_material_type + triple_matmul_shape）——
+// matmul-ot kernel acquire/online 全路径无感替换（测试：triple_ot_test
+// 组 5 布局一致性 + ops_test silent-triple matmul 组端到端对拍）。
+// MK 上界 = kSilentMaxOt/64（资源护栏，超出返回 kInvalidArgument）。
+[[nodiscard]] Result<MaterialHandle> make_triple_matmul_silent(
+    std::uint32_t m, std::uint32_t k, std::uint32_t n,
+    sharea::crypto::prg::Prg& prg, PartyCtx& ctx);
+
 }  // namespace sharea::ops::backends
 
 #endif  // SHAREA_OPS_BACKENDS_OT_TRIPLE_OT_SILENT_H_

@@ -43,6 +43,7 @@
 #include "ops/backends/fss/material_gen.h"
 #include "ops/backends/gc/material_gen.h"
 #include "ops/backends/ot/material_gen.h"
+#include "ops/backends/ot/triple_ot_silent.h"
 #include "runtime/channel.h"
 #include "runtime/material.h"
 #include "runtime/party.h"
@@ -109,6 +110,49 @@ class SimPair {
       pair.second.type = sharea::share::triple_material_type();
       m_mat0.put(std::move(pair.first));
       m_mat1.put(std::move(pair.second));
+    }
+  }
+
+  // 交互式矩阵 triple 入两方池（批次 1 债务：矩阵级 triple silent 化接线——
+  // §5.3 机制三"物料的来源可替换"的最小落地）：**无 dealer 秘密**——双方
+  // 经 make_triple_matmul_silent（Silent OT raw correlate 直构，选型/熵声明
+  // 见 triple_ot_silent.h 头注"矩阵级推广"节）交互式生成各自份额入本方池。
+  // 编排铁律：双方交互协议必须双线程并行执行（顺序调用 = 第一方阻塞等对端
+  // 而同线程对端永远不到——死锁）。失败 abort 带诊断（与 run_pair 同纪律）。
+  // 熵声明：A 份额整矩阵联合熵 ≤ 127bit（triple_ot_silent.h 头注）——联合
+  // 熵敏感场景用 dealer_put_triple_matmul（全熵）。
+  void dealer_put_triple_matmul_silent(std::size_t count, std::uint32_t m,
+                                       std::uint32_t k, std::uint32_t n) {
+    for (std::size_t c = 0; c < count; ++c) {
+      // 双方 Prg 流域分片（derive_child 域隔离——两方 b 份额独立流）。
+      auto prg0 = m_dealer.derive_child(0x51A1, 2 * c);
+      auto prg1 = m_dealer.derive_child(0x51A2, 2 * c + 1);
+      auto r0 = sharea::Result<sharea::MaterialHandle>::err(
+          {sharea::SclErrorCode::kInternal, "unset"});
+      auto r1 = sharea::Result<sharea::MaterialHandle>::err(
+          {sharea::SclErrorCode::kInternal, "unset"});
+      std::thread t0([&] {
+        r0 = sharea::ops::backends::make_triple_matmul_silent(m, k, n, prg0, m_ctx0);
+      });
+      std::thread t1([&] {
+        r1 = sharea::ops::backends::make_triple_matmul_silent(m, k, n, prg1, m_ctx1);
+      });
+      t0.join();
+      t1.join();
+      if (r0.is_err()) {
+        std::fprintf(stderr, "sim: silent matmul triple party0 failed: %s\n",
+                      r0.error().msg.c_str());
+        std::abort();
+      }
+      if (r1.is_err()) {
+        std::fprintf(stderr, "sim: silent matmul triple party1 failed: %s\n",
+                      r1.error().msg.c_str());
+        std::abort();
+      }
+      r0.value().type = sharea::share::triple_material_type();
+      r1.value().type = sharea::share::triple_material_type();
+      m_mat0.put(std::move(r0.value()));
+      m_mat1.put(std::move(r1.value()));
     }
   }
 

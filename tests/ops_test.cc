@@ -135,12 +135,19 @@ void test_registry_integration() {
 }
 
 // ---- matmul 协议执行核心（双方 SimPair → reveal y = x·W 环积）----
+// silent_source=true：矩阵 triple 物料改由 dealer_put_triple_matmul_silent
+// 交互式生成（批次 1 债务接线——在线阶段代码零改动的无感替换验证：本函数
+// offline/online 路径与 dealer 版逐行相同，仅物料的来源不同，§5.3 机制三）。
 bool run_matmul(const std::vector<std::int64_t>& x, const std::vector<std::int64_t>& w,
                 std::uint32_t m, std::uint32_t k, std::uint32_t n, bool w_local_plain,
-                std::vector<std::uint64_t>* y_revealed) {
+                std::vector<std::uint64_t>* y_revealed, bool silent_source = false) {
   const unsigned scale = 14;
   SimPair sim(scale);
-  sim.dealer_put_triple_matmul(1, m, k, n);
+  if (silent_source) {
+    sim.dealer_put_triple_matmul_silent(1, m, k, n);
+  } else {
+    sim.dealer_put_triple_matmul(1, m, k, n);
+  }
 
   // x/W 明文 → 环表示 + 拆分（份额 mask：测试 PRG）。
   auto prg = make_test_prg(0xA0);
@@ -239,6 +246,42 @@ void test_matmul_against_plaintext() {
       CHECK(y_rev[i] == static_cast<std::uint64_t>(expect[i]));
     }
   }
+}
+
+// ---- 2b. silent matmul triple 端到端对拍（批次 1 债务：交互式物源接线）----
+// 物料源换 make_triple_matmul_silent（Silent OT raw correlate 直构矩阵
+// triple），在线阶段代码零改动（run_matmul 仅 put 物料的来源不同——
+// §5.3 机制三：acquire 键 + online 协议全部不变）。对拍明文 int128 矩阵积。
+void test_matmul_silent_triple_against_plaintext() {
+  constexpr std::uint32_t m = 2, k = 3, n = 2;  // 小矩阵（OT 数 = 128·MK）
+  auto prg = make_test_prg(0xA3);
+  // 29-bit 幅值定点域（与 run_matmul 对拍组同 headroom 设计）。
+  std::vector<std::int64_t> x(static_cast<std::size_t>(m) * k);
+  std::vector<std::int64_t> w(static_cast<std::size_t>(k) * n);
+  std::vector<std::uint64_t> words(64);
+  prg.fill(words.data(), 64);
+  for (std::size_t i = 0; i < x.size(); ++i) {
+    const std::uint64_t mag = words[i % 64] >> 35;
+    x[i] = (words[i % 64] & 1) ? -static_cast<std::int64_t>(mag)
+                               : static_cast<std::int64_t>(mag);
+  }
+  for (std::size_t i = 0; i < w.size(); ++i) {
+    const std::uint64_t mag = words[(i + 17) % 64] >> 35;
+    w[i] = (words[(i + 17) % 64] & 2) ? -static_cast<std::int64_t>(mag)
+                                      : static_cast<std::int64_t>(mag);
+  }
+
+  const std::vector<std::int64_t> expect = plain_matmul(x, w, m, k, n);
+
+  for (int mode = 0; mode < 2; ++mode) {
+    std::vector<std::uint64_t> y_rev;
+    CHECK(run_matmul(x, w, m, k, n, /*w_local_plain=*/(mode == 1), &y_rev,
+                     /*silent_source=*/true));
+    for (std::size_t i = 0; i < expect.size(); ++i) {
+      CHECK(y_rev[i] == static_cast<std::uint64_t>(expect[i]));
+    }
+  }
+  std::printf("ops_test: matmul silent-triple source (W share + LocalPlain) PASS\n");
 }
 
 // ---- 3. relu 对拍（负/零/正/边界 + PBT 100）----
@@ -857,6 +900,7 @@ void test_relu_gc_against_plaintext() {
 int main() {
   test_registry_integration();
   test_matmul_against_plaintext();
+  test_matmul_silent_triple_against_plaintext();
   test_relu_against_plaintext();
   test_mini_layer_chain();
   test_material_shortage();
