@@ -49,15 +49,49 @@ std::array<MaterialHandle, 3> make_rss_triple_material(
     const std::uint64_t* a, const std::uint64_t* b, const std::uint64_t* mask,
     std::size_t n);
 
-// ---- RSS Beaver 三方乘（在线 1 轮；三方互发 e_i → e 公开）----
+// ---- RSS Beaver 三方乘（在线 1 轮广播；三方互发 e_i → e 公开）----
 // 输入：本方 ([x]_i, [y]_i)、本方 triple 段（a_i,b_i,c_i——从物料解出）、
 // 本方 party_id（0/1/2）；输出 [z]_i。
-// **三方通道**：PartyCtx 的 IChannel 只连一个对端（2PC 假设）——3PC 需要
-// 两两三条通道。契约：本函数经 ctx 的通道收发**约定为"向右环"**
-//（P_i 发 P_{i+1 mod 3}）+ 从左收（P_{i-1 mod 3}）——即每方 send 一帧
-// e_i 给右邻、recv 左邻帧；e 公开 = 三方和——两帧（右发+右收经另一条）。
-// 调用方（sim 三方编排）保证环形拓扑（ch01/ch12/ch20 三条，各方
-// "右发左收"用同一通道索引——运行时 3PC 通道约定见 sim 侧注释）。
+//
+// **三方通道契约（真三方拓扑，债务 B 任务 1 重写）**：
+// PartyCtx 必须挂双通道（party_ctx.h 双通道扩展）——
+//   ctx.channel()  = P_i → P_{i+1 mod 3}（"右"邻，ch_right）；
+//   ctx.channel2() = P_i → P_{i+2 mod 3}（"左"邻，ch_left）。
+// 三条 pair 通道成环：ch01/ch12/ch20（P_i 的两端分别在 (i,i+1) 与 (i,i+2) 对）。
+//
+// **三方帧序表（e/f 广播轮 + 校验回发轮——deadlock-free 对称证明）**：
+// 本协议在线只有一轮广播 + 一轮校验回发，每方帧序完全对称（三方同序）：
+//   P_i:  ① send ef_i → ch_right（发右邻 P_{i+1}）
+//         ② send ef_i → ch_left （发左邻 P_{i+2}——广播第二副本）
+//         ③ recv ← ch_right     （收 P_{i+1} 的广播 ef_{i+1}）
+//         ④ recv ← ch_left      （收 P_{i+2} 的广播 ef_{i+2}）
+//         ⑤ send ef_{i+1} → ch_right、send ef_{i+2} → ch_left
+//            ——校验回发：把 ③④ 收到的两帧**原路回发**（同一通道对回给
+//              发送方——发送方比对回发帧与其原始广播的一致性）
+//         ⑥ recv ← ch_right、recv ← ch_left（收 ⑤ 的两帧回发）
+//
+// **⑥ 的校验锚（回发语义推导）**：pair(i, i+1) 上 P_i 的 ⑤ 回发帧
+// = ef_{i+1}（P_i 从 P_{i+1} 收到的）→ P_{i+1} 在 ⑥ 从其左通道收到的
+// = 自己广播的回发副本；同理 ⑥ 在两个通道上收到的两帧都应等于
+// **本方自己的原始广播 ef_i**——校验式：echo_right == ef_i 且
+// echo_left == ef_i（不等 → kVerificationFailed）。
+// 检出面（双向全覆盖）：
+//   a) 本方广播在任一通道方向被篡改 → 本方 echo 不等 ef（自己检出）；
+//   b) 本方收到的帧被篡改 → 本方 ⑤ 回发的是被篡改帧 → 发送方 echo 不等
+//      其原始广播（发送方检出）。
+// 任一通道帧被篡改必被至少一方检出（tests/adversary TamperChannel 用例）。
+//
+// **deadlock-free 证明（对称帧序）**：三方执行完全相同的帧序 ①~⑥。
+// 同步点分析（SimChannel send 不阻塞、recv 阻塞等帧）：
+//   - 阻塞点只有 ③④ 的 recv：③ 需要 P_{i+1} 已执行 ②（把 ef_{i+1} 发到
+//     它的左通道 = 本方的右通道）——而 ①② 都是 send（非阻塞）且在 recv 前，
+//     故任何一方的 ③ 必然最终满足（最坏等待其余两方完成各自 ②——无环等待）；
+//   - ⑤ 的 send 非阻塞；⑥ 的 recv 需要 P_{i+1} 的 ⑤（发往本方）——同理
+//     ⑤ 在各自 ④ 之后、无阻塞依赖，最终满足。
+//   - 等待图无环：帧序全局偏序 ①② < ③④ < ⑤ < ⑥，三方同偏序——
+//     不存在 A 等 B 且 B 等 A 的循环（对比：非对称帧序"一方先 recv 后 send
+//     另一方先 send 后 recv"的单线程顺序调用是经典死锁——交互协议多线程
+//     编排铁律的来源；本协议因三方对称 + send 先行无此风险）。
 Status rss_beaver_mul(const std::uint64_t* x_i, const std::uint64_t* y_i,
                       const std::uint64_t* a_i, const std::uint64_t* b_i,
                       const std::uint64_t* c_i, bool is_p0,

@@ -2,6 +2,9 @@
 #include "share/rss.h"
 
 #include <cstring>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include "runtime/channel.h"
 
@@ -91,6 +94,15 @@ Status rss_beaver_mul(const std::uint64_t* x_i, const std::uint64_t* y_i,
                       const std::uint64_t* a_i, const std::uint64_t* b_i,
                       const std::uint64_t* c_i, bool is_p0,
                       std::uint64_t* z_i, std::size_t n, PartyCtx& ctx) {
+  // 双通道前置检查（3PC 拓扑必备——2PC 缺省构造无 channel2 是编程错误）。
+  if (!ctx.has_channel2()) {
+    return Status::err({SclErrorCode::kInvalidArgument,
+                        "rss_beaver_mul: 3PC requires dual-channel PartyCtx "
+                        "(channel2 unset -- see share/rss.h topology note)"});
+  }
+  IChannel& ch_right = ctx.channel();   // P_i -> P_{i+1 mod 3}
+  IChannel& ch_left = ctx.channel2();   // P_i -> P_{i+2 mod 3}
+
   // e_i = [x]_i − [a]_i；f_i = [y]_i − [b]_i（本地）。
   std::vector<std::uint64_t> e(n), f(n);
   for (std::size_t i = 0; i < n; ++i) {
@@ -98,61 +110,87 @@ Status rss_beaver_mul(const std::uint64_t* x_i, const std::uint64_t* y_i,
     e[i] = x_i[i] - a_i[i];
     f[i] = y_i[i] - b_i[i];
   }
-  // 环形交换：本方 e,f 发右邻；收左邻帧。每方共发 1 帧（e,f 合并 2n）收 1 帧。
-  // e 公开 = 三方 e_i 之和——环形两步（发右收左）+ 自身 = 三份齐。
-  IChannel& ch = ctx.channel();
   std::vector<std::uint64_t> ef(2 * n);
   for (std::size_t i = 0; i < n; ++i) {
     ef[i] = e[i];
     ef[n + i] = f[i];
   }
-  ch.send(to_bytes(ef.data(), 2 * n));
-  Result<Buffer> from_left = ch.recv();
-  if (from_left.is_err()) {
-    return Status::err(from_left.error());
-  }
-  Buffer left_buf = std::move(from_left.value());
-  if (left_buf.size() != 2 * n * sizeof(std::uint64_t)) {
-    return Status::err({SclErrorCode::kChannelClosed,
-                        "rss_beaver_mul: left frame size mismatch"});
-  }
-  std::vector<std::uint64_t> e_l(n), f_l(n);
-  std::memcpy(e_l.data(), left_buf.data(), n * sizeof(std::uint64_t));
-  std::memcpy(f_l.data(), left_buf.data() + n * sizeof(std::uint64_t),
-              n * sizeof(std::uint64_t));
 
-  // 环形第二步：把左邻帧转发右邻（经同一 send 语义再发一帧）——
-  // 简化为"直接再发自身帧一次"会让右邻收重复——**正确环形**：
-  // 已发自身帧给右、收左帧；还需让右邻拿到左帧（右邻的左 = 本方）……
-  // 三方环：P_i 收到的左帧来自 P_{i-1}；P_{i-1} 的左帧（来自 P_{i-2}）
-  // 即本方需要——**收两次**（环形两跳）：第一跳左邻帧、第二跳左左邻帧。
-  // 通道契约：环形顺序 send/recv 各两轮——本实现第二轮转发。
-  std::vector<std::uint64_t> ef_l(2 * n);
-  for (std::size_t i = 0; i < n; ++i) {
-    ef_l[i] = e_l[i];
-    ef_l[n + i] = f_l[i];
-  }
-  ch.send(to_bytes(ef_l.data(), 2 * n));
-  Result<Buffer> from_left_left = ch.recv();
-  if (from_left_left.is_err()) {
-    return Status::err(from_left_left.error());
-  }
-  Buffer ll_buf = std::move(from_left_left.value());
-  if (ll_buf.size() != 2 * n * sizeof(std::uint64_t)) {
-    return Status::err({SclErrorCode::kChannelClosed,
-                        "rss_beaver_mul: ll frame size mismatch"});
-  }
-  std::vector<std::uint64_t> e_ll(n), f_ll(n);
-  std::memcpy(e_ll.data(), ll_buf.data(), n * sizeof(std::uint64_t));
-  std::memcpy(f_ll.data(), ll_buf.data() + n * sizeof(std::uint64_t),
-              n * sizeof(std::uint64_t));
+  // ---- 帧序 ①②：广播（ef_i 发两个对端；send 非阻塞——先发后收无环等）。
+  const Buffer ef_frame = to_bytes(ef.data(), 2 * n);
+  ch_right.send(ef_frame);
+  ch_left.send(ef_frame);
 
-  // e 公开 = e_i + e_l + e_ll（三方齐）；f 同。
+  // ---- 帧序 ③④：收两个对端的广播帧。
+  // 右通道收 = P_{i+1} 经其左通道（(i+1, i+3≡i) 对）发来的 ef_{i+1}；
+  // 左通道收 = P_{i+2} 经其右通道（(i+2, i) 对？——(i+2)+1 = i 对，即
+  // (i+2 -> i) 是 P_{i+2} 的右方向）发来的 ef_{i+2}。
+  const auto recv_ef = [&n](IChannel& ch,
+                           const char* whence) -> Result<std::vector<std::uint64_t>> {
+    Result<Buffer> r = ch.recv();
+    if (r.is_err()) {
+      return Result<std::vector<std::uint64_t>>::err(r.error());
+    }
+    Buffer buf = std::move(r.value());
+    if (buf.size() != 2 * n * sizeof(std::uint64_t)) {
+      return Result<std::vector<std::uint64_t>>::err(
+          {SclErrorCode::kChannelClosed,
+           std::string("rss_beaver_mul: ") + whence + " frame size mismatch"});
+    }
+    std::vector<std::uint64_t> out(2 * n);
+    std::memcpy(out.data(), buf.data(), 2 * n * sizeof(std::uint64_t));
+    return Result<std::vector<std::uint64_t>>::ok(std::move(out));
+  };
+  auto ef_right_r = recv_ef(ch_right, "right");
+  if (ef_right_r.is_err()) {
+    return Status::err(ef_right_r.error());
+  }
+  auto ef_left_r = recv_ef(ch_left, "left");
+  if (ef_left_r.is_err()) {
+    return Status::err(ef_left_r.error());
+  }
+  std::vector<std::uint64_t> ef_next = std::move(ef_right_r.value());  // ef_{i+1}
+  std::vector<std::uint64_t> ef_prev = std::move(ef_left_r.value());   // ef_{i+2}
+
+  // ---- 帧序 ⑤⑥：校验回发轮（帧序表见 rss.h；三方一致性检测锚）。
+  // ⑤ 把 ③④ 收到的两帧**原路回发**（ef_next 回 ch_right 给 P_{i+1}、
+  // ef_prev 回 ch_left 给 P_{i+2}——回发帧 = 本方收到的对端广播原样）；
+  // ⑥ 在两通道收到的回发帧应都等于**本方自己的原始广播 ef_i**
+  //（推导见 rss.h ⑥ 校验锚——pair(i,i+1) 上 P_i 回发 ef_{i+1}，
+  //  P_{i+1} 收到的即自己广播的回发副本）。send 非阻塞先行——无环等待。
+  ch_right.send(to_bytes(ef_next.data(), 2 * n));
+  ch_left.send(to_bytes(ef_prev.data(), 2 * n));
+  auto echo_right_r = recv_ef(ch_right, "echo-right");
+  if (echo_right_r.is_err()) {
+    return Status::err(echo_right_r.error());
+  }
+  auto echo_left_r = recv_ef(ch_left, "echo-left");
+  if (echo_left_r.is_err()) {
+    return Status::err(echo_left_r.error());
+  }
+  std::vector<std::uint64_t> echo_right = std::move(echo_right_r.value());
+  std::vector<std::uint64_t> echo_left = std::move(echo_left_r.value());
+
+  // ⑥ 校验：两通道的回发帧都应等于本方原始广播 ef_i（rss.h 校验锚）。
+  // 检出面：本方广播被篡改 → 自己 echo 不等 ef（a 面）；本方收到的帧被
+  // 篡改 → ⑤ 回发的是篡改帧 → 发送方 echo 不等其原始广播（b 面）。
+  // 任一通道帧被篡改必被至少一方检出（TamperChannel 用例的检测点）。
+  for (std::size_t k = 0; k < 2 * n; ++k) {
+    if (echo_right[k] != ef[k] || echo_left[k] != ef[k]) {
+      // 检出消息不含差值内容（§4.8 口径）。
+      return Status::err({SclErrorCode::kVerificationFailed,
+                          "rss_beaver_mul: echo round mismatch (frame tamper "
+                          "detected)"});
+    }
+  }
+
+  // e 公开 = e_i + e_{i+1} + e_{i+2}（广播后每方三方齐——本方 ef +
+  // ef_next + ef_prev 的前半 e、后半 f）；f 同。
   std::vector<std::uint64_t> e_pub(n), f_pub(n);
   for (std::size_t i = 0; i < n; ++i) {
     // SCL_WRAPAROUND: 环加法（三方重构），有意环绕。
-    e_pub[i] = e[i] + e_l[i] + e_ll[i];
-    f_pub[i] = f[i] + f_l[i] + f_ll[i];
+    e_pub[i] = ef[i] + ef_next[i] + ef_prev[i];
+    f_pub[i] = ef[n + i] + ef_next[n + i] + ef_prev[n + i];
   }
 
   // [z]_i = [c]_i + e·[y]_i + f·[x]_i − [P0]·e·f（三方 Beaver——和 = c +

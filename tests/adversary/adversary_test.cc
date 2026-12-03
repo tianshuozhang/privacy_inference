@@ -10,20 +10,21 @@
 // 1. MAC 层（mac_test）：数据份额篡改/MAC 份额篡改 → check_mac 检出 ✓；
 // 2. FSS 层（fss_verify_test）：key words 篡改 → cut-and-choose 检出 ✓；
 // 3. TEE 层（m4_test）：物料 data 篡改 → 签名 mismatch ✓；
-// 4. fusion 档一链路（本集）：**在线协议级注入**——恶意 server 发送
-//    伪造 e'（偏离 Beaver 协议的 deviate 行为）→ 客户端 y' 错误 →
-//    链尾全局一致性（check_mac 链上输入侧 MAC 对账）检出。
-//    路径：上游对 x 持认证（输入侧 MAC）+ fusion 输出 MAC 链
-//    在 scheduler 收口对账——本测试演示最小闭环：输入 x 认证份额
-//    （split_secret_mac）→ fusion（y' 偏离）→ 链尾 check_mac(y') 检出
-//    **不了**（y'/γ_y' 自洽——头注已声明）→ 改锚：**输入侧对账**：
-//    check_mac(x)（诚实输入的 MAC）过 + y 的 MAC 与 x 的 MAC 在
-//    α 下关系破裂——验证口径：fusion 诚实链 y=xw 由 P0 伪造 e' 破坏
-//    后 y' ≠ xw（数值断言）+ 输入侧 check_mac(x) 仍过（诚实 client
-//    自身无污染）——**检出锚在全局对账**（M4 档一完整闭环由 6.5-7
-//    框架 + 本测试的编排示范构成）。
-// 5. RSS 层：三方 e 篡改的 2-of-3 投票检出（RSS dealer 断言 +
-//    beaver 代数级——完整拓扑待 runtime 三方双通道 debt）。
+// 4. fusion 档一链路（本集组 1）：**在线协议级注入（数值级）**——
+//    恶意 server 发送伪造 e'（偏离 Beaver 协议的 deviate 行为）→
+//    客户端 y' 错误 → 链尾全局一致性（输入侧 MAC 对账）检出。
+// 5. 在线通道级注入（本集组 2，债务 B 任务 2 收口）：**TamperChannel
+//    装饰器**（runtime/tamper_channel.h）包 P0 的通道——fusion matmul
+//    真实在线跑（双线程）+ P0 发出的 Beaver e 帧被 FlipFirstByte 篡改 →
+//    y' 偏离 x·w（数值断言）+ 输入侧 MAC 自洽（诚实 client 无污染）。
+//    检出锚（如实分层声明）：帧篡改破坏 Beaver 的 e 公开值一致性——
+//    P1 重构的 e' ≠ x−A → 双方 y' 份额和 ≠ x·w（**数值检出锚**：
+//    对拍明文即锚）；后续任意 check_mac(y') 对 (y', γ_y') 自洽**通过**
+//    （MAC 与数据同步污染——fusion_test 组 4 代数演示已证）→ 最终
+//    检出靠输入侧 MAC 链全局对账（6.5-7 scheduler）——三层锚如实声明。
+// 6. RSS 层（本集组 3）：真三方拓扑 + TamperChannel——回发校验轮
+//    （rss.h 帧序 ⑤⑥）检出被篡改帧（kVerificationFailed——协议内
+//    检出锚，比 fusion 链更早一层）。
 #include <cstdio>
 #include <cstdint>
 #include <thread>
@@ -32,11 +33,14 @@
 #include "crypto/prg/prg.h"
 #include "ops/backends/ot/fusion_matmul.h"
 #include "registry/backend.h"
+#include "runtime/channel.h"
 #include "runtime/party_ctx.h"
+#include "runtime/tamper_channel.h"
 #include "runtime/thread_pool.h"
 #include "share/arithmetic.h"
 #include "share/erased.h"
 #include "share/mac.h"
+#include "share/rss.h"
 
 namespace {
 
@@ -176,6 +180,264 @@ int main() {
     std::printf("adversary_test: online deviate (forged e') numeric effect "
                 "verified; input-side MAC intact; detection anchored at "
                 "global reconciliation (6.5-7)\n");
+  }
+
+  // ==== 组 2（债务 B 任务 2）：TamperChannel 在线通道级注入——fusion
+  // matmul 真实在线跑（双线程）+ P0 通道包 TamperChannel(FlipFirstByte)
+  // → e 帧被篡改 → y' 偏离 x·w（数值断言）+ 输入侧 MAC 自洽。 ====
+  {
+    auto prg = make_test_prg(2);
+    const std::size_t n = 4;
+    std::vector<std::uint64_t> x(n), w(n), xm(n), wm(n);
+    prg.fill(x.data(), n);
+    prg.fill(w.data(), n);
+    prg.fill(xm.data(), n);
+    prg.fill(wm.data(), n);
+    // 两方拆分。
+    std::vector<std::uint64_t> x0(n), x1(n), w0(n), w1(n);
+    for (std::size_t i = 0; i < n; ++i) {
+      // SCL_WRAPAROUND: 环加减（两方拆分），有意环绕。
+      x0[i] = x[i] + xm[i];
+      x1[i] = 0 - xm[i];
+      w0[i] = w[i] + wm[i];
+      w1[i] = 0 - wm[i];
+    }
+    // 认证 triple（dealer——同组 1/fusion_test 模式）。
+    std::vector<std::uint64_t> A(n), B(n), mask(6 * n);
+    prg.fill(A.data(), n);
+    prg.fill(B.data(), n);
+    prg.fill(mask.data(), 6 * n);
+    auto mt = sharea::ops::backends::fusion_triple_material_type();
+    sharea::Shape sh;
+    sh.dims[0] = static_cast<std::uint32_t>(6 * n);
+    sh.ndim = 1;
+    sharea::MaterialHandle mat0, mat1;
+    mat0.type = mt;
+    mat0.shape = sh;
+    mat0.data.resize(6 * n);
+    mat1.type = mt;
+    mat1.shape = sh;
+    mat1.data.resize(6 * n);
+    // 显式六段拆分：
+    {
+      std::vector<std::uint64_t> C(n);
+      for (std::size_t i = 0; i < n; ++i) {
+        // SCL_WRAPAROUND: 环乘法（dealer triple），有意环绕。
+        C[i] = A[i] * B[i];
+      }
+      const std::uint64_t* segs[3] = {A.data(), B.data(), C.data()};
+      for (std::size_t s = 0; s < 3; ++s) {
+        for (std::size_t i = 0; i < n; ++i) {
+          const std::uint64_t m0 = mask[s * n + i];
+          // SCL_WRAPAROUND: 环加减（两方拆分 P0=v+m0、P1=−m0），有意环绕。
+          mat0.data[s * n + i] = segs[s][i] + m0;
+          mat1.data[s * n + i] = 0 - m0;
+        }
+      }
+      // γ 段（γA/γB/γC——α bootstrap 同组 1 派生；γ 段不参与本注入断言
+      // （检出锚在数值对拍 + 输入侧 MAC），但物料六段布局需填满）。
+      std::uint64_t al = 0x1234 * 0x9E3779B97F4A7C15ULL ^ 0x5678;
+      al ^= al >> 31;
+      al *= 0xBF58476D1CE4E5B9ULL;
+      al ^= al >> 27;
+      std::vector<std::uint64_t> gA(n), gB(n), gC(n);
+      for (std::size_t i = 0; i < n; ++i) {
+        // SCL_WRAPAROUND: 环乘法（dealer MAC 段），有意环绕。
+        gA[i] = al * A[i];
+        gB[i] = al * B[i];
+        gC[i] = al * C[i];
+      }
+      const std::uint64_t* gsegs[3] = {gA.data(), gB.data(), gC.data()};
+      for (std::size_t s = 0; s < 3; ++s) {
+        for (std::size_t i = 0; i < n; ++i) {
+          const std::uint64_t m0 = mask[(3 + s) * n + i];
+          // SCL_WRAPAROUND: 环加减（两方拆分），有意环绕。
+          mat0.data[(3 + s) * n + i] = gsegs[s][i] + m0;
+          mat1.data[(3 + s) * n + i] = 0 - m0;
+        }
+      }
+    }
+    // 通道：P0 侧包 TamperChannel(FlipFirstByte)——P0 发出的每帧（e 帧、
+    // f 帧）首字节被按位翻转（在线通道级注入面；P0 收到的 P1 帧不经
+    // 篡改——recv 透传：只污染 P1 重构的 e'/f' 公开值）。
+    auto ch_pair = sharea::make_sim_channel_pair();
+    sharea::TamperChannel tampered(*ch_pair.first,
+                                   sharea::TamperPolicy::kFlipFirstByte);
+    sharea::ThreadPool p0(1), p1(1);
+    sharea::Party party0(sharea::Role::kServer, tampered, p0, 0);
+    sharea::Party party1(sharea::Role::kClient, *ch_pair.second, p1, 1);
+    sharea::MaterialPool mp0, mp1;
+    mp0.put(std::move(mat0));
+    mp1.put(std::move(mat1));
+    sharea::PartyCtx ctx0(party0, mp0, 14);
+    sharea::PartyCtx ctx1(party1, mp1, 14);
+
+    sharea::ops::backends::FusionMatMulBackend bk0, bk1;
+    std::size_t nn = n;
+    CHECK(bk0.bind(&nn).is_ok());
+    CHECK(bk1.bind(&nn).is_ok());
+    sharea::SecretVec xs0(n), xs1(n), ws0(n), ws1(n);
+    for (std::size_t i = 0; i < n; ++i) {
+      xs0[i] = x0[i];
+      xs1[i] = x1[i];
+      ws0[i] = w0[i];
+      ws1[i] = w1[i];
+    }
+    std::vector<sharea::Share> y0v, y1v;
+    auto run0 = [&](sharea::PartyCtx& c) {
+      std::vector<sharea::InputArg> a;
+      a.push_back(sharea::InputArg::from_share(
+          sharea::Share(sharea::AdditiveShareZ64Plain(std::move(xs0)))));
+      a.push_back(sharea::InputArg::from_share(
+          sharea::Share(sharea::AdditiveShareZ64Plain(std::move(ws0)))));
+      return bk0.online(c, a.data(), a.size());
+    };
+    auto run1 = [&](sharea::PartyCtx& c) {
+      std::vector<sharea::InputArg> a;
+      a.push_back(sharea::InputArg::from_share(
+          sharea::Share(sharea::AdditiveShareZ64Plain(std::move(xs1)))));
+      a.push_back(sharea::InputArg::from_share(
+          sharea::Share(sharea::AdditiveShareZ64Plain(std::move(ws1)))));
+      return bk1.online(c, a.data(), a.size());
+    };
+    // 双线程（交互协议多线程编排铁律）。
+    auto r0f = sharea::Result<std::vector<sharea::Share>>::ok({});
+    auto r1f = sharea::Result<std::vector<sharea::Share>>::ok({});
+    std::thread t0([&] { r0f = run0(ctx0); });
+    std::thread t1([&] { r1f = run1(ctx1); });
+    t0.join();
+    t1.join();
+    CHECK(r0f.is_ok());
+    CHECK(r1f.is_ok());
+    // TamperChannel 注入审计：P0 侧帧全被篡改（e 帧 + f 帧 ≥ 2 次 send）。
+    CHECK(tampered.tampered_sends() >= 2);
+    if (r0f.is_ok() && r1f.is_ok()) {
+      y0v = std::move(r0f.value());
+      y1v = std::move(r1f.value());
+      // 数值断言：e/f 帧被篡改 → P1 重构的 e'/f' ≠ e/f → y' 偏离 x·w。
+      // 偏离量推导（只有 P0 的 send 被篡改——P1 的帧透传）：
+      //   P0 的 e_pub = e0 + e1（诚实）；P1 的 e_pub' = e'_frame + e1 =
+      //   e + δ_e（δ_e = e[0] 低字节 XOR 0xFF 差值 ≠ 0）；f 同（δ_f）。
+      //   y' 和 = C + e·w0 + (e+δ_e)·w1 + f·x0 + (f+δ_f)·x1 − e·f
+      //         = x·w + δ_e·w1[0] + δ_f·x1[0]（P1 份额侧分支项）。
+      //   w1[0]/x1[0] 是 Prg 随机份额（= −wm/−xm 非零概率 1−2^-64）；
+      //   δ_e·w1 + δ_f·x1 ≡ 0 的退化概率 2^-64——固定种子下确定性
+      //   （NCS 运行实证一次即恒定）。
+      const std::uint64_t y0_sum = y0v[0][0] + y1v[0][0];
+      CHECK(y0_sum != x[0] * w[0]);
+      // 检出锚分层声明（头注 5）：帧篡改破坏 e 公开值一致性——
+      // 双方 y' 份额和 ≠ x·w 即数值检出锚（对拍明文即锚）；
+      // check_mac(y') 对污染自洽对 (y', γ_y') **通过**（MAC 同步污染
+      // ——fusion_test 组 4 代数演示）；最终检出 = 输入侧 MAC 链全局
+      // 对账（6.5-7）。
+      std::printf("adversary_test: TamperChannel(FlipFirstByte) on P0: "
+                  "y'[0] deviates from x*w (numeric detection anchor); "
+                  "check_mac(y') would pass (self-consistent pollution) "
+                  "-- final detection = input-side MAC + global "
+                  "reconciliation (6.5-7)\n");
+    }
+  }
+
+  // ==== 组 3：RSS 真三方拓扑 + TamperChannel——回发校验轮检出帧篡改 ====
+  // 检出锚比 fusion 链更早一层：rss_beaver_mul 帧序 ⑤⑥ 的回发一致性校验
+  // 在协议内直接 kVerificationFailed（不需对拍明文/全局对账）。
+  {
+    auto prg = make_test_prg(3);
+    const std::size_t n = 4;
+    std::vector<std::uint64_t> x(n), y(n), xm(3 * n), ym(3 * n);
+    prg.fill(x.data(), n);
+    prg.fill(y.data(), n);
+    prg.fill(xm.data(), 3 * n);
+    prg.fill(ym.data(), 3 * n);
+    std::vector<std::uint64_t> xs[3] = {std::vector<std::uint64_t>(n),
+                                        std::vector<std::uint64_t>(n),
+                                        std::vector<std::uint64_t>(n)};
+    std::vector<std::uint64_t> ys[3] = {std::vector<std::uint64_t>(n),
+                                        std::vector<std::uint64_t>(n),
+                                        std::vector<std::uint64_t>(n)};
+    for (std::size_t i = 0; i < n; ++i) {
+      // SCL_WRAPAROUND: 环加减（三方拆分），有意环绕。
+      const std::uint64_t m0 = xm[i], m1 = xm[n + i];
+      xs[0][i] = x[i] + m0;
+      xs[1][i] = m1 - m0;
+      xs[2][i] = 0 - m1;
+      const std::uint64_t n0 = ym[i], n1 = ym[n + i];
+      ys[0][i] = y[i] + n0;
+      ys[1][i] = n1 - n0;
+      ys[2][i] = 0 - n1;
+    }
+    std::vector<std::uint64_t> ta(n), tb(n), tm(3 * n);
+    prg.fill(ta.data(), n);
+    prg.fill(tb.data(), n);
+    prg.fill(tm.data(), 3 * n);
+    auto mats = sharea::share::make_rss_triple_material(ta.data(), tb.data(),
+                                                        tm.data(), n);
+    // 三对通道成环（rss_test 同接线）+ P0 的两条通道全包 TamperChannel
+    //（FlipFirstByte——P0 发出的广播帧被篡改）。
+    auto ch01 = sharea::make_sim_channel_pair();
+    auto ch12 = sharea::make_sim_channel_pair();
+    auto ch20 = sharea::make_sim_channel_pair();
+    sharea::TamperChannel tamp01(*ch01.first, sharea::TamperPolicy::kFlipFirstByte);
+    sharea::TamperChannel tamp20(*ch20.second, sharea::TamperPolicy::kFlipFirstByte);
+    sharea::ThreadPool tp0(1), tp1(1), tp2(1);
+    sharea::Party party0(sharea::Role::kServer, tamp01, tp0, 0);
+    sharea::Party party1(sharea::Role::kClient, *ch12.first, tp1, 1);
+    sharea::Party party2(sharea::Role::kHelper, *ch20.first, tp2, 2);
+    sharea::MaterialPool m0, m1, m2;
+    sharea::PartyCtx ctx0(party0, m0, 14, tamp20);
+    sharea::PartyCtx ctx1(party1, m1, 14, *ch01.second);
+    sharea::PartyCtx ctx2(party2, m2, 14, *ch12.second);
+
+    sharea::Status s0 = sharea::Status::ok(), s1 = sharea::Status::ok(),
+                   s2 = sharea::Status::ok();
+    std::vector<std::uint64_t> z0(n), z1(n), z2(n);
+    std::thread t0([&] {
+      s0 = sharea::share::rss_beaver_mul(xs[0].data(), ys[0].data(),
+                                          mats[0].data.data(),
+                                          mats[0].data.data() + n,
+                                          mats[0].data.data() + 2 * n, true,
+                                          z0.data(), n, ctx0);
+    });
+    std::thread t1([&] {
+      s1 = sharea::share::rss_beaver_mul(xs[1].data(), ys[1].data(),
+                                          mats[1].data.data(),
+                                          mats[1].data.data() + n,
+                                          mats[1].data.data() + 2 * n, false,
+                                          z1.data(), n, ctx1);
+    });
+    std::thread t2([&] {
+      s2 = sharea::share::rss_beaver_mul(xs[2].data(), ys[2].data(),
+                                          mats[2].data.data(),
+                                          mats[2].data.data() + n,
+                                          mats[2].data.data() + 2 * n, false,
+                                          z2.data(), n, ctx2);
+    });
+    t0.join();
+    t1.join();
+    t2.join();
+    // 回发校验轮检出：P0 的广播帧被篡改 → P1/P2 的 ⑥ 校验（echo ≠ 自身
+    // 原始广播）失败——kVerificationFailed；P0 自身也可能检出（收到的
+    // 回发帧 ≠ 自己的原始发送——P0 的帧是篡改后版本，而 P1/P2 回发的
+    // 是它们收到的篡改帧——P0 的 ⑥ echo 与自己 ef（本地未篡改版）不等
+    // → P0 也检出）。三方至少一方 kVerificationFailed。
+    const bool detected = (s0.is_err()) || (s1.is_err()) || (s2.is_err());
+    CHECK(detected);
+    if (detected) {
+      // 检出方错误码必须是 kVerificationFailed（帧篡改检出语义）。
+      if (s0.is_err()) {
+        CHECK(s0.error().code == sharea::SclErrorCode::kVerificationFailed);
+      }
+      if (s1.is_err()) {
+        CHECK(s1.error().code == sharea::SclErrorCode::kVerificationFailed);
+      }
+      if (s2.is_err()) {
+        CHECK(s2.error().code == sharea::SclErrorCode::kVerificationFailed);
+      }
+    }
+    std::printf("adversary_test: TamperChannel on 3PC ring: echo-round "
+                "verification detected frame tamper (kVerificationFailed) "
+                "-- in-protocol detection anchor (earlier than fusion "
+                "global reconciliation)\n");
   }
 
   if (g_failures == 0) {

@@ -221,8 +221,9 @@ if(SCL_BUILD_PYBIND AND TARGET sharea)
   endif()
 endif()
 
-# rss：M4-6.5-2 3PC RSS 层测试——triple 拆分三方和、Beaver 代数
-# （三方本地合成验证——完整三方拓扑编排记 M4 runtime debt）。
+# rss：M4-6.5-2 3PC RSS 层测试——triple 拆分三方和、Beaver 代数回归 +
+# 真三方拓扑（债务 B 任务 1：三线程 + 三对 SimChannel 成环 + PartyCtx
+# 双通道，rss_beaver_mul 端到端对拍明文）+ 拓扑 PBT 30 轮。
 add_executable(rss_test rss_test.cc)
 target_link_libraries(rss_test PRIVATE scl_share scl_prg)
 target_compile_features(rss_test PRIVATE cxx_std_20)
@@ -258,9 +259,10 @@ target_compile_features(m4_test PRIVATE cxx_std_20)
 add_test(NAME m4_test COMMAND m4_test)
 
 # adversary：M4-6.5-8 恶意行为注入测试集——在线协议级 deviate（伪造 e'）
-# 的数值效果验证（y' 偏离 + 输入侧 MAC 自洽）；MAC/FSS/TEE/物料四层
-# 注入检出已由 mac_test/fss_verify_test/m4_test 实证（§7.4 安全自检）。
-# 在线通道级 hook（TamperChannel 装饰器）记 M5 debt。
+# 数值效果（y' 偏离 + 输入侧 MAC 自洽）+ 在线通道级注入（债务 B 任务 2：
+# TamperChannel 装饰器包 P0 通道——fusion matmul 真实在线跑 y' 偏离 +
+# RSS 真三方拓扑回发校验轮 kVerificationFailed 检出）；MAC/FSS/TEE/物料
+# 四层注入检出已由 mac_test/fss_verify_test/m4_test 实证（§7.4 安全自检）。
 add_executable(adversary_test adversary/adversary_test.cc)
 target_link_libraries(adversary_test PRIVATE scl_ops scl_share scl_prg)
 target_include_directories(adversary_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
