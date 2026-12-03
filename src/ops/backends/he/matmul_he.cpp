@@ -267,8 +267,26 @@ BackendMeta MatMulHeBackend::meta() const {
   m.id = BackendId{"matmul", "he"};
   m.security = SecurityLevel::kSemiHonest;
   m.auth_compat = AuthId::kPlain;
-  m.cost.comm_online = 2.0;   // 相对 ot 基线（密文上行+下行；微基准校准）
-  m.cost.comm_offline = 0.1;  // 公钥 + 掩码种子一次
+  // CostModel 校准（债务批次 3，backend.h 注记语义）。
+  // 数据源：NCS aarch64 run_pair 语义一次性探针（64x64x64：online_bytes
+  // =268449920、offline_bytes=2359425、online≈28.4 s；SimChannel 双方合计，
+  // SCHEMA.md §4 口径；探针非入库驱动——bench_matmul/bench_pika_comparison
+  // 的 offline 顺序调用（ctx0 完成后再 ctx1）与 he 的 offline 交互序
+  // （client 发 pk/seed、server 收）交叉死锁，he 行从未成功入库，实测数字
+  // 来自 run_pair 双线程语义探针，2026-12-03）。
+  // comm_online：268449920 ÷ 131072（matmul-ot 64³ 同形状，
+  // matmul_ncs_aarch64.json）= 2048.0（BFV N=8192 密文帧 vs Beaver e/f
+  // 环元素帧——密文体积是通信重负，小形状下 he 通信劣势极大；大 K 打包
+  // 后每密文承载 K 元素，通信比随 K 增大而摊薄）。
+  // comm_offline：公钥+掩码种子 2359425 B（相对 matmul-ot 离线 0 为
+  // 绝对值；系数语义按基线 131072 B 记 18.0）。
+  // lat_online：28398692044 ns ÷ 345150 ns（matmul-ot 64³ online 基准）
+  // ≈ 82279（aarch64 无硬件 NTT 加速的 SEAL 软实现；64 行加密 × 2 批
+  // 同态乘/解密路径主导）。
+  m.cost.comm_online = 2048.0;
+  m.cost.comm_offline = 18.0;
+  m.cost.lat_online = 82279.0;
+  m.cost.lat_offline = 0.0;  // 离线 keygen 本地计（不含交互时延；SCHEMA.md §4-4 dealer 同口径）
   return m;
 }
 
