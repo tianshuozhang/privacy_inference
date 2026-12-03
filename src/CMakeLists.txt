@@ -39,9 +39,11 @@ target_compile_features(scl_registry PUBLIC cxx_std_20)
 
 # crypto/prg：AES-CTR PRG（development-plan.md §6.1-3）。
 # crypto/ 目标额外 -fno-exceptions（coding-standard §3）；
-# aes_neon.cpp 在 aarch64 上启用 CE（+crypto+crc 编译特性），x86 编译为空 TU。
+# aes_neon.cpp 在 aarch64 上启用 CE（+crypto+crc 编译特性），x86 编译为空 TU；
+# aes_avx2.cpp 在 x86_64 AES-NI 可用时启用（-maes；aarch64/无 AES-NI 编译为空 TU）。
 add_library(scl_prg STATIC
   crypto/prg/aes_ref.cpp
+  crypto/prg/aes_avx2.cpp
   crypto/prg/aes_neon.cpp
   crypto/prg/prg.cpp)
 target_link_libraries(scl_prg PUBLIC scl_utils)
@@ -54,6 +56,24 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|ARM64")
   target_compile_features(scl_prg PRIVATE cxx_std_20)
   set_source_files_properties(crypto/prg/aes_neon.cpp PROPERTIES
     COMPILE_OPTIONS "-march=armv8-a+crypto")
+endif()
+# x86_64：AES-NI（_mm_aesenc_si128）。check_x86_feature(AES) 探测工具链支持
+# （不支持 -maes 的工具链上 aes_avx2.cpp 编译为空 TU，回落参考实现）；
+# 仅 per-source 传 -maes（aes_avx2.cpp 内部 __AES__ 门控）——不全局改 -march，
+# 其余 TU 的目标基线不动（aarch64 交叉编译路径不受影响：CMAKE_SYSTEM_PROCESSOR
+# 不匹配，探测不运行）。
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  include(CheckCXXSourceCompiles)
+  set(CMAKE_REQUIRED_FLAGS "-maes")
+  check_cxx_source_compiles("
+    #include <wmmintrin.h>
+    int main() { __m128i s = _mm_setzero_si128(); s = _mm_aesenc_si128(s, s); return 0; }
+  " SCL_X86_HAVE_AESNI)
+  unset(CMAKE_REQUIRED_FLAGS)
+  if(SCL_X86_HAVE_AESNI)
+    set_source_files_properties(crypto/prg/aes_avx2.cpp PROPERTIES
+      COMPILE_OPTIONS "-maes")
+  endif()
 endif()
 
 # runtime：角色/通信/物料池/线程池（development-plan.md §6.1-4、§5.2 职责宪章）。

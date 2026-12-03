@@ -20,6 +20,14 @@
 #define SCL_TEST_HAVE_NEON 1
 #endif
 
+// x86_64 AES-NI 后端（债务批次 2）：__AES__ 是 -maes 标记（CMake 在 x86_64
+// 工具链支持时对 aes_avx2.cpp 传递）；本测试 TU 同样需要 -maes 才能 include
+// <wmmintrin.h> 的 AES-NI intrinsic（tests/CMakeLists.txt 对应传递）。
+#if defined(__x86_64__) && defined(__AES__)
+#include "crypto/prg/aes_avx2_impl.h"
+#define SCL_TEST_HAVE_AVX2 1
+#endif
+
 using namespace sharea::crypto::prg;
 
 namespace {
@@ -226,7 +234,61 @@ void test_neon_vs_ref() {
   CHECK(select_ctr_backend() == aes128_ctr_xor_neon);
 #else
   // x86：NEON 后端不编译（aes_neon.cpp 为空 TU），对拍跳过——报告注明。
-  std::printf("prg_test: NEON 后端在本平台不编译，对拍跳过（x86 用参考实现；AVX2 留 M2）\n");
+  std::printf("prg_test: NEON 后端在本平台不编译，对拍跳过（x86 用参考实现/AES-NI）\n");
+#endif
+}
+
+// ---- AES-NI vs ref 对拍（x86_64 + __AES__）----
+
+void test_avx2_vs_ref() {
+#if defined(SCL_TEST_HAVE_AVX2)
+  // 对拍种子/计数器是公开测试数据（非秘密）。
+  const std::uint8_t key[16] = {0x60, 0x3d, 0xeb, 0x10, 0x15, 0xca, 0x71, 0xbe,
+                                0x2b, 0x73, 0xae, 0xf0, 0x85, 0x7d, 0x77, 0x81};
+  const std::uint8_t counter[16] = {0xf0, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7,
+                                    0xf8, 0xf9, 0xfa, 0xfb, 0xfc, 0xfd, 0xfe, 0xff};
+  Aes128RoundKeys rk = Aes128RoundKeys::expand(key);
+
+  // 单块对拍（任意明文逐块对拍，与 test_neon_vs_ref 相同数据）。
+  const std::uint8_t plain[16] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+                                  0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff};
+  std::uint8_t out_ref[16];
+  std::uint8_t out_avx2[16];
+  aes128_encrypt_block_ref(rk, plain, out_ref);
+  aes128_encrypt_block_avx2(rk, plain, out_avx2);
+  CHECK(bytes_equal(out_ref, out_avx2, 16));
+
+  // NIST KAT 交叉验证：AES-NI 单块也过 FIPS-197 C.1 向量。
+  {
+    const std::uint8_t c1_key[16] = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+                                     0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f};
+    const std::uint8_t c1_plain[16] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+                                       0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff};
+    const std::uint8_t c1_expect[16] = {0x69, 0xc4, 0xe0, 0xd8, 0x6a, 0x7b, 0x04, 0x30,
+                                        0xd8, 0xcd, 0xb7, 0x80, 0x70, 0xb4, 0xc5, 0x5a};
+    Aes128RoundKeys rk_c1 = Aes128RoundKeys::expand(c1_key);
+    std::uint8_t out[16];
+    aes128_encrypt_block_avx2(rk_c1, c1_plain, out);
+    CHECK(bytes_equal(out, c1_expect, 16));
+  }
+
+  // 多块 CTR 对拍（32 块 = 512 字节；同一密钥/计数器，输出必须 bit 一致）。
+  constexpr std::uint64_t kBlocks = 32;
+  static std::uint8_t buf_ref[kBlocks * 16];
+  static std::uint8_t buf_avx2[kBlocks * 16];
+  std::memset(buf_ref, 0, sizeof(buf_ref));
+  std::memset(buf_avx2, 0, sizeof(buf_avx2));
+  aes128_ctr_xor_ref(rk, counter, kBlocks, buf_ref);
+  aes128_ctr_xor_avx2(rk, counter, kBlocks, buf_avx2);
+  CHECK(bytes_equal(buf_ref, buf_avx2, sizeof(buf_ref)));
+
+  // 运行时分发确认：x86_64 + AES-NI 上两个分发点都选 AES-NI。
+  CHECK(select_ctr_backend() == aes128_ctr_xor_avx2);
+  CHECK(select_block_backend() == aes128_encrypt_block_avx2);
+#else
+  // 非 x86_64 AES-NI（aarch64 或无 __AES__ 工具链）：AES-NI 后端不编译，
+  // 对拍跳过（aarch64 由 NEON 对拍承担；x86 无 AES-NI 工具链回落参考实现）。
+  std::printf("prg_test: AES-NI 后端在本平台不编译，对拍跳过（NEON/ref 承担）\n");
 #endif
 }
 
@@ -293,6 +355,7 @@ int main() {
   test_fill_different_seeds();
   test_derive_child_nonoverlap();
   test_neon_vs_ref();
+  test_avx2_vs_ref();
   test_secure_buffer_wipe();
   test_prg_os_seed_smoke();
 
@@ -301,6 +364,6 @@ int main() {
     return 1;
   }
   std::printf("prg_test: PASS（NIST KAT + 重放/续流/异种子 + derive_child 隔离 + "
-              "对拍 + SecureBuffer 擦除）\n");
+              "NEON/AES-NI 对拍 + SecureBuffer 擦除）\n");
   return 0;
 }

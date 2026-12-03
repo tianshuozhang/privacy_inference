@@ -18,6 +18,14 @@
 #include "crypto/prg/aes_neon_impl.h"
 #endif
 
+// x86_64 AES-NI 后端（债务批次 2：x86 补全）。__AES__ 是 GCC/Clang -maes 的
+// 标记（NCS aarch64 与无 AES-NI 的 x86 编译均不定义——本 include 及 aes_avx2.cpp
+// 内部实现整体不激活，aarch64 零影响）。
+#if defined(__x86_64__) && defined(__AES__)
+#include "crypto/prg/aes_avx2_impl.h"
+#define SCL_PRG_HAVE_X86_AESNI 1
+#endif
+
 namespace sharea::crypto::prg {
 
 namespace {
@@ -57,8 +65,12 @@ SecureBuffer<std::uint8_t, kAesBlockSize> zero_counter() noexcept {
 // NEON 后端可用（aarch64 上 CE 必有，编译目标宏直接启用；x86 上该文件
 // 的实现不编译——aes_neon.cpp 为空 TU，本处回落参考实现）。
 CtrXorFn select_ctr_backend() noexcept { return aes128_ctr_xor_neon; }
+#elif defined(SCL_PRG_HAVE_X86_AESNI)
+// x86_64 + AES-NI：AES-NI 后端（债务批次 2 x86 补全；正确性经 prg_test
+// NIST KAT 由 CI x86 门验证——本地 NCS aarch64 无法跑，见 aes_avx2_impl.h）。
+CtrXorFn select_ctr_backend() noexcept { return aes128_ctr_xor_avx2; }
 #else
-// 非 aarch64：参考实现（AVX2 后端 M2 落地，本任务 x86 用 ref）。
+// 非 aarch64 且 x86 无 AES-NI：参考实现。
 CtrXorFn select_ctr_backend() noexcept { return aes128_ctr_xor_ref; }
 #endif
 

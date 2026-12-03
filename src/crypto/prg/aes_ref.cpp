@@ -246,8 +246,9 @@ void aes128_ctr_xor_ref(const Aes128RoundKeys& rk, const std::uint8_t counter[kA
   secure_zero(block_in, sizeof(block_in));
 }
 
-#if !defined(__aarch64__)
-// 非 aarch64：单块后端 = 参考实现（AVX2 后端 M2 后续落地）。
+#if !defined(__aarch64__) && !(defined(__x86_64__) && defined(__AES__))
+// 非 aarch64 且 x86_64 无 AES-NI 标记（__AES__ 未定义）：单块后端 = 参考
+// 实现（x86 有 AES-NI 时 aes_avx2.cpp 承担——那里定义同签名分发分支）。
 AesBlockFn select_block_backend() noexcept { return aes128_encrypt_block_ref; }
 #endif
 

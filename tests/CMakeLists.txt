@@ -19,10 +19,26 @@ target_compile_features(registry_test PRIVATE cxx_std_20)
 add_test(NAME registry_test COMMAND registry_test)
 
 # prg：NIST KAT（FIPS-197 C.1 + SP 800-38A F.5.1）、重放/续流/异种子、
-# derive_child 隔离、NEON vs ref 对拍（aarch64）、SecureBuffer 擦除（M1-6.1-3）
+# derive_child 隔离、NEON vs ref 对拍（aarch64）、AES-NI vs ref 对拍
+# （x86_64 -maes，债务批次 2）、SecureBuffer 擦除（M1-6.1-3）
+# x86_64 AES-NI：与 src/CMakeLists.txt scl_prg 同探测（check_x86_feature 口径的
+# CMake 内建 check_cxx_source_compiles；不支持 -maes 的工具链上 AVX2 段跳过，
+# 与库侧回落 ref 一致）。
 add_executable(prg_test prg_test.cc)
 target_link_libraries(prg_test PRIVATE scl_prg)
 target_compile_features(prg_test PRIVATE cxx_std_20)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  include(CheckCXXSourceCompiles)
+  set(CMAKE_REQUIRED_FLAGS "-maes")
+  check_cxx_source_compiles("
+    #include <wmmintrin.h>
+    int main() { __m128i s = _mm_setzero_si128(); s = _mm_aesenc_si128(s, s); return 0; }
+  " SCL_TEST_X86_HAVE_AESNI)
+  unset(CMAKE_REQUIRED_FLAGS)
+  if(SCL_TEST_X86_HAVE_AESNI)
+    set_source_files_properties(prg_test.cc PROPERTIES COMPILE_OPTIONS "-maes")
+  endif()
+endif()
 
 add_test(NAME prg_test COMMAND prg_test)
 
