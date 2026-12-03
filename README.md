@@ -9,8 +9,8 @@
 
 ![C++20](https://img.shields.io/badge/C++-20-00599C?style=flat-square&logo=cplusplus&logoColor=white)
 ![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.16-064F8C?style=flat-square&logo=cmake&logoColor=white)
-![MPC](https://img.shields.io/badge/security-semi--honest%20%7C%20malicious%20M4-green?style=flat-square)
-![Tests](https://img.shields.io/badge/ctest-21%2F21-brightgreen?style=flat-square)
+![MPC](https://img.shields.io/badge/security-semi--honest%20%2B%20malicious--abort-green?style=flat-square)
+![Tests](https://img.shields.io/badge/ctest-31%2F31-brightgreen?style=flat-square)
 ![Platforms](https://img.shields.io/badge/platform-aarch64%20NEON%20%7C%20x86-blueviolet?style=flat-square)
 
 </div>
@@ -18,25 +18,43 @@
 ---
 
 **libsharea** is a secure-inference **base-computation library** for security
-researchers. It currently implements the 2-party client–server setting
-(semi-honest) with three core properties:
+researchers. It implements the 2-party client–server setting (semi-honest
+by default, designated-party malicious via MAC-verified Beaver) plus a 3PC
+RSS algebra layer, with three core properties:
 
 1. **Kernel-level.** Every neural-network operator — MatMul, Conv, ReLU,
-   Transformer ops (M3) — is exposed as a composable kernel
+   Transformer ops — is exposed as a composable kernel
    (`SecureMatMul(shape, "ot")`), not a compiled black box. You can read,
    replace, and benchmark every protocol layer.
 2. **Protocol-pluggable.** The same operator ships with swappable
-   cryptographic backends — `ot`, `he` (SEAL/BFV), `fss` (DCF), `gc` —
-   selected by one string. Registering your own protocol backend requires
-   implementing one interface and one macro; library core stays untouched.
+   cryptographic backends — `ot`, `he` (SEAL/BFV), `fss` (DCF), `gc`,
+   `poly`, `fusion` (malicious-abort) — selected by one string. Registering
+   your own protocol backend requires implementing one interface and one
+   macro; library core stays untouched.
 3. **Offline/online as a first-class citizen.** Preprocessing material
-   (OT correlations, FSS keys, Beaver triples) has an explicit pool/scheduler
+   (OT correlations, FSS keys, Beaver triples — dealer, IKNP-interactive,
+   or Silent-OT-interactive generated) has an explicit pool/scheduler
    abstraction, so the offline phase can be studied, replaced
-   (TEE-preprocess lands in M4), or benchmarked separately.
+   (simulated-TEE material source included), or benchmarked separately.
+   A security-level filter rejects backends below the pipeline's declared
+   threat model (no silent security downgrades).
 
-It is **research-grade, not production-ready** — semi-honest only until M4,
-and constant-time guarantees are still being hardened
-(see [docs/ct-inventory.md](docs/ct-inventory.md)).
+It is **research-grade, not production-ready** — constant-time guarantees
+are still being hardened (see [docs/ct-inventory.md](docs/ct-inventory.md));
+the FSS Gen has a documented privacy limitation (see honesty section below).
+
+## Who is this for & positioning
+
+| If you are… | Use libsharea to… | Alternatives and why they don't fit |
+| --- | --- | --- |
+| a **protocol researcher** | prototype a new backend for MatMul/Conv/Transformer ops and benchmark it against ot/he/fss/gc under one frozen schema, without touching library core | SecretFlow-SPU: protocol VM is a compiled black box; MP-SPDZ: no ML-operator kernels or ML benchmarks |
+| a **PPML engineer** | embed secure MatMul/ReLU/attention into your own service via C++/Python APIs, with explicit offline/online separation for pipelining | CrypTen: 3PC-RSS only, one protocol, no pluggable backends |
+| a **paper author** | reproduce per-operator micro-benchmarks apples-to-apples (communication in bytes from `IChannel` counters, latency split offline/online, security level per backend) | paper artifacts: single-protocol research prototypes, rarely reusable as a library |
+
+**The differentiator in one line**: where SPU gives you a VM that *compiles*
+your model into a fixed protocol, libsharea gives you the *protocol layer
+itself* as composable, replaceable, measurable kernels — closer to BLAS than
+to a framework.
 
 ## A taste of libsharea
 
@@ -100,12 +118,26 @@ build steps are recorded in [docs/seal-trybuild-m1.md](docs/seal-trybuild-m1.md)
 | matmul | ot | 512×1024×512 | 2.63 s | 16 MB | exact 100% |
 | relu | fss | n=10³ | 0.7 ms | 48 KB | exact 100% |
 | relu | fss | n=10⁶ | **1.88 s** | 48 MB | exact 100% |
+| gelu | ot | n=768 | 0.45 ms | 0.54 MB | 134 ULP@2²⁰ / 1.000 |
+| layernorm | ot | n=768 | 0.43 ms | 100 KB | 257 ULP@2¹⁴ / 0.999 |
+| embedding | ot | 1000×768 | 22 ms | 24.6 MB | exact 100% |
+| ln_fused | ot | 8×768×768 | 31 ms | 10.4 MB | 550 ULP@2¹⁴ / 0.951 |
+| BERT-mini e2e | ot | 2L·H768·V1000 | 320 ms | 260 MB | 540 ULP@2¹⁴ / 0.9999 |
 
-Silent OT offline cost is **O(κ)=4 KB flat** (vs IKNP's linear growth —
-79.6× less at m=10⁴). Full data: [`benchmarks/results/`](benchmarks/results/).
-Reference points from the literature (Pika USENIX'23 LAN numbers) are
-embedded in `benchmarks/bench_pika_comparison` for apples-to-apples framing;
-gap analysis is tracked honestly in [PROGRESS.md](PROGRESS.md).
+**Post-release debt-paydown numbers** (same environment):
+
+| metric | before | after | speedup |
+| --- | --- | --- | --- |
+| relu (fss) n=10⁶ | 700 s | 1.88 s | 372× |
+| triple offline core frames (n=4, Silent vs Gilboa-IKNP) | 45,056 B | 12,288 B | 3.67× comm cut |
+| Silent OT offline e-frame | O(κ·m/8) linear | O(κ)=4 KB flat | 79.6× @ m=10⁴ |
+
+Softmax n=768 converges after z0(n) parameterization (was: total distortion
+under n=8-calibrated z0). Full data:
+[`benchmarks/results/`](benchmarks/results/). Literature reference points
+(Pika USENIX'23 LAN) are embedded in `benchmarks/bench_pika_comparison` for
+apples-to-apples framing; gap analysis is tracked honestly in
+[PROGRESS.md](PROGRESS.md).
 
 ## Architecture
 
@@ -163,21 +195,28 @@ inventory of constant-time obligations ([docs/ct-inventory.md](docs/ct-inventory
 
 ## Known limitations (honesty section)
 
-- **Security**: semi-honest is the default; M4's designated-party malicious
-  (Fusion backend, MAC-verified) shipped, but both-party malicious (ZK /
-  SMASH-style) is research-grade **debt**; the 3PC RSS layer ships algebra +
-  materials, full 3-party topology needs a runtime dual-channel extension.
+- **Security**: semi-honest is the default; designated-party malicious
+  (Fusion backend, MAC-verified Beaver with abort-with-detection 1−2⁻⁶⁴)
+  and true 3-party topology (dual-channel runtime, echo-verified broadcast)
+  shipped; both-party malicious (ZK / SMASH-style) remains research-grade
+  **debt**. FSS malicious-detection ships as cut-and-choose
+  (abort-with-probability ≥ 1−2⁻ᵏ).
 - The current DCF Gen has a **known privacy limitation** (with public Δ a
-  key holder can recover α layer-wise) — documented in `src/crypto/fss/dcf.h`,
-  rewrite against the standard construction scheduled; until then DCF is
-  for functional verification only. FSS malicious-detection ships as
-  cut-and-choose (abort-with-probability ≥ 1−2^-k).
-- **Numerics**: Softmax Newton z0 is calibrated for n=8 (large-n needs
-  re-calibration — see `bench_transformer` for the honest out-of-domain
-  record); LayerNorm Goldschmidt precision band [0.02, 2.9] with public
-  pre-scaling for wider var — real pretrained weights need re-scaling.
+  key holder can recover α layer-wise) — documented in `src/crypto/fss/dcf.h`;
+  a rewrite attempt against the standard construction failed after three
+  algebraic iterations and was rolled back green (see PROGRESS.md for the
+  honest post-mortem); until rewritten, DCF is for functional verification
+  only.
+- **Numerics**: Softmax z0 is now n-parameterized (n=768 converges; was
+  n=8-only); LayerNorm Goldschmidt precision band [0.02, 2.9] with
+  **automatic pre-scaling** (bind-time `prescale_bits` from plaintext-weight
+  magnitude) — real pretrained weights are now handled.
 - MaxPool is not yet a first-class kernel (needs comparison-protocol
   composition — the pieces landed in M2); AvgPool is the interim.
+- Silent-OT triples carry **joint entropy ≤ κ−1 = 127 bits** per share
+  vector (LS-IKNP information-theoretic bound, documented in
+  `triple_ot_silent.h`); per-element hiding is 64-bit; use
+  `make_triple_pair_iknp` (full-entropy) when joint entropy matters.
 - GPU acceleration is out of scope on the current hardware; the compute
   story is aarch64 NEON + 160-core parallelism.
 - BERT example is **BERT-mini with synthetic weights** (no HuggingFace on
