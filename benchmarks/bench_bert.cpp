@@ -29,6 +29,8 @@
 //   accuracy = within-tolerance：max_abs_err 用 logits 的 scale 14 ULP
 //   整数单位；match_rate = 容差内元素比率（容差 256 ULP @ 2^14 —— 链级
 //   近似算子误差累积的宽限，如实记录实测值）。
+#include <atomic>
+#include <thread>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -414,20 +416,34 @@ bool bench_bert(unsigned warmup, unsigned iterations, sharea::bench::BenchRecord
     }
 
     // ---- 离线阶段（各 kernel.offline 双方；dealer 物料已入池不计入）----
+    // offline 双线程并行（交互协议编排铁律——后端 offline 若为交互序，
+    // 顺序单线程调用交叉死锁；批次 3 实证，与 bench_matmul 同修）。
     const auto t0 = sharea::bench::SteadyClock::now();
-    if (emb.offline(sim.ctx0()).is_err() || emb.offline(sim.ctx1()).is_err()) {
-      return false;
-    }
-    for (std::uint32_t l = 0; l < kLayers; ++l) {
-      if (lnf1[l].offline(sim.ctx0()).is_err() || lnf1[l].offline(sim.ctx1()).is_err() ||
-          lnf2[l].offline(sim.ctx0()).is_err() || lnf2[l].offline(sim.ctx1()).is_err() ||
-          gelus[l].offline(sim.ctx0()).is_err() ||
-          gelus[l].offline(sim.ctx1()).is_err()) {
+    {
+      std::atomic<bool> ok{true};
+      auto run_off = [&](sharea::PartyCtx& ctx) {
+        if (emb.offline(ctx).is_err()) {
+          ok.store(false);
+          return;
+        }
+        for (std::uint32_t l = 0; l < kLayers && ok.load(); ++l) {
+          if (lnf1[l].offline(ctx).is_err() || lnf2[l].offline(ctx).is_err() ||
+              gelus[l].offline(ctx).is_err()) {
+            ok.store(false);
+            return;
+          }
+        }
+        if (mmout.offline(ctx).is_err()) {
+          ok.store(false);
+        }
+      };
+      std::thread th0([&]() { run_off(sim.ctx0()); });
+      std::thread th1([&]() { run_off(sim.ctx1()); });
+      th0.join();
+      th1.join();
+      if (!ok.load()) {
         return false;
       }
-    }
-    if (mmout.offline(sim.ctx0()).is_err() || mmout.offline(sim.ctx1()).is_err()) {
-      return false;
     }
     const auto t1 = sharea::bench::SteadyClock::now();
     const auto t2 = sharea::bench::SteadyClock::now();

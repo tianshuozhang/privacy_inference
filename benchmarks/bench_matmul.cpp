@@ -19,11 +19,13 @@
 // 数据（固定种子 PRG，离线可复现）：x/W 定点 s=14 域内小幅值随机（每元素
 // 20-bit 幅值 × 随机符号：512·1024·512 的 k 项积 < 2^20·2^20·2^10 = 2^50
 // ——headroom 域内，明文 int64 oracle 无环绕）。
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -154,9 +156,23 @@ bool bench_one_shape(const std::string& backend, std::uint32_t m, std::uint32_t 
     }
 
     // ---- 离线阶段计时：kernel.offline（dealer 物料生成不计入，SCHEMA.md §4-4）----
+    // offline 双线程并行（交互协议编排铁律：matmul-he 的 offline 是交互序
+    // ——client 发 pk/seed、server 收；顺序单线程调用交叉死锁，批次 3 实证）。
     const auto t0 = sharea::bench::SteadyClock::now();
-    if (mm.offline(sim.ctx0()).is_err() || mm.offline(sim.ctx1()).is_err()) {
-      return false;
+    {
+      std::atomic<bool> ok{true};
+      auto run_off = [&](sharea::PartyCtx& ctx) {
+        if (mm.offline(ctx).is_err()) {
+          ok.store(false);
+        }
+      };
+      std::thread th0([&]() { run_off(sim.ctx0()); });
+      std::thread th1([&]() { run_off(sim.ctx1()); });
+      th0.join();
+      th1.join();
+      if (!ok.load()) {
+        return false;
+      }
     }
     const auto t1 = sharea::bench::SteadyClock::now();
     const std::uint64_t off_online_bytes =

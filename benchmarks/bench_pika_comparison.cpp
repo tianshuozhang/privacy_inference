@@ -41,6 +41,7 @@
 // 否则如实标 lan（未塑形；v1.0 的 "loopback-unshaped" 口径收进 network 字段）。
 //
 // 输出：JSON（schema scl-bench/1.1）+ CSV，含 pika_reference 字段（对比表）。
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -168,8 +169,19 @@ bool bench_matmul_shape(const std::string& backend, std::uint32_t m,
     SecureMatMul mm({m, k, n}, backend.c_str());
     if (mm.meta() == nullptr) return false;
     const auto t0 = sharea::bench::SteadyClock::now();
-    if (mm.offline(sim.ctx0()).is_err() || mm.offline(sim.ctx1()).is_err())
-      return false;
+    // offline 双线程并行（交互协议编排铁律——he 后端 offline 是交互序，
+    // 顺序单线程调用交叉死锁；批次 3 实证，与 bench_matmul 同修）。
+    {
+      std::atomic<bool> ok{true};
+      auto run_off = [&](sharea::PartyCtx& ctx) {
+        if (mm.offline(ctx).is_err()) ok.store(false);
+      };
+      std::thread th0([&]() { run_off(sim.ctx0()); });
+      std::thread th1([&]() { run_off(sim.ctx1()); });
+      th0.join();
+      th1.join();
+      if (!ok.load()) return false;
+    }
     const auto t1 = sharea::bench::SteadyClock::now();
     offline_bytes = sharea::bench::channel_delta(sim.channel0(), sim.channel1(), {}).sent;
     if (!is_he) sim.dealer_put_triple_matmul(1, m, k, n);
@@ -267,8 +279,18 @@ bool bench_relu_shape(const std::string& backend, std::size_t ne,
     SecureReLU relu(static_cast<std::uint32_t>(ne), backend.c_str());
     if (relu.meta() == nullptr) return false;
     const auto t0 = sharea::bench::SteadyClock::now();
-    if (relu.offline(sim.ctx0()).is_err() || relu.offline(sim.ctx1()).is_err())
-      return false;
+    // offline 双线程并行（交互协议编排铁律；同上 matmul 段同修）。
+    {
+      std::atomic<bool> ok{true};
+      auto run_off = [&](sharea::PartyCtx& ctx) {
+        if (relu.offline(ctx).is_err()) ok.store(false);
+      };
+      std::thread th0([&]() { run_off(sim.ctx0()); });
+      std::thread th1([&]() { run_off(sim.ctx1()); });
+      th0.join();
+      th1.join();
+      if (!ok.load()) return false;
+    }
     const auto t1 = sharea::bench::SteadyClock::now();
     if (backend == "fss") sim.dealer_put_relu(1, ne);
     else if (backend == "gc") sim.dealer_put_relu_gc(1, ne);

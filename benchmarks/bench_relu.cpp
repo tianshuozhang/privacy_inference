@@ -9,6 +9,7 @@
 //
 // 数据（固定种子 PRG）：x 为 47-bit 幅值随机符号（headroom 域内，与
 // ops_test 的 PBT 同域——覆盖 x 符号 × R 半域四象限）。
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -99,9 +100,23 @@ bool bench_one_size(std::size_t ne, unsigned warmup, unsigned iterations,
     }
 
     // ---- 离线阶段计时（dealer 物料生成不计入，SCHEMA.md §4-4）----
+    // offline 双线程并行（交互协议编排铁律——后端 offline 若为交互序，
+    // 顺序单线程调用交叉死锁；批次 3 实证，与 bench_matmul 同修）。
     const auto t0 = sharea::bench::SteadyClock::now();
-    if (relu.offline(sim.ctx0()).is_err() || relu.offline(sim.ctx1()).is_err()) {
-      return false;
+    {
+      std::atomic<bool> ok{true};
+      auto run_off = [&](sharea::PartyCtx& ctx) {
+        if (relu.offline(ctx).is_err()) {
+          ok.store(false);
+        }
+      };
+      std::thread th0([&]() { run_off(sim.ctx0()); });
+      std::thread th1([&]() { run_off(sim.ctx1()); });
+      th0.join();
+      th1.join();
+      if (!ok.load()) {
+        return false;
+      }
     }
     const auto t1 = sharea::bench::SteadyClock::now();
     sim.dealer_put_relu(1, ne);
