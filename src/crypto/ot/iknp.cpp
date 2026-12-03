@@ -20,6 +20,12 @@ namespace sharea::crypto::ot {
 
 namespace {
 
+// 单块 AES 后端（§7.2 运行时分发，一次决策——aarch64 → NEON CE；x86 → ref；
+// dcf.cpp 同模式）。IKNP 热路径（transfer 的 y 掩码 + open 的解掩码，每 OT
+// 两次 H；债务 C 任务 2）：从 ref 查表切分发后端——帧序/协议语义零改动，
+// NEON 与 ref 逐块 bit 一致（prg_test 对拍断言覆盖）。
+auto g_block_fn = sharea::crypto::prg::select_block_backend();
+
 std::size_t derive_mprime(std::size_t num_ot) noexcept {
   return num_ot + kKosCheckRows;
 }
@@ -28,7 +34,7 @@ std::size_t derive_col_len(std::size_t mprime) noexcept {
   return (mprime + 7) / 8;
 }
 
-// H(i, v16)：AES_{v}(blk(i))（iknp.h 头注公式）。
+// H(i, v16)：AES_{v}(blk(i))（iknp.h 头注公式；经分发后端执行）。
 void iknp_mask_hash(std::uint64_t i, const std::uint8_t* v16,
                     std::uint8_t* out16) noexcept {
   namespace prg_ns = sharea::crypto::prg;
@@ -38,7 +44,7 @@ void iknp_mask_hash(std::uint64_t i, const std::uint8_t* v16,
     blk[1 + b] = static_cast<std::uint8_t>(i >> (8 * b));  // LE64
   }
   prg_ns::Aes128RoundKeys rk = prg_ns::Aes128RoundKeys::expand(v16);
-  prg_ns::aes128_encrypt_block_ref(rk, blk, out16);
+  g_block_fn(rk, blk, out16);
   secure_zero(blk, sizeof(blk));
 }
 

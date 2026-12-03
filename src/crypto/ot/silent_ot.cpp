@@ -24,6 +24,12 @@ namespace sharea::crypto::ot {
 
 namespace {
 
+// 单块 AES 后端（§7.2 运行时分发，一次决策——aarch64 → NEON CE；x86 → ref；
+// iknp.cpp/dcf.cpp 同模式）。Silent OT 热路径（correlation pads / transfer /
+// open 的 H 调用；债务 C 任务 2）：从 ref 查表切分发后端——帧序/协议语义
+// 零改动，NEON 与 ref 逐块 bit 一致（prg_test 对拍断言覆盖）。
+auto g_block_fn = sharea::crypto::prg::select_block_backend();
+
 // A 矩阵公开密钥（公开协议参数——非秘密：A 是两端一致派生的公开结构，
 // 其"随机外观"仅为行稠密性；coding-standard §4.3 的"随机源"指秘密随机性，
 // A 属确定性公开派生，注记备查）。
@@ -39,7 +45,8 @@ std::size_t silent_rbytes(std::size_t mprime) noexcept {
   return (mprime + 7) / 8;
 }
 
-// H(i, v16)：AES_{v16}(blk(i))（与 IKNP 同结构；域分离 0x53 区分协议族）。
+// H(i, v16)：AES_{v16}(blk(i))（与 IKNP 同结构；域分离 0x53 区分协议族；
+// 经分发后端执行）。
 void silent_mask_hash(std::uint64_t i, const std::uint8_t* v16,
                       std::uint8_t* out16) noexcept {
   namespace prg_ns = sharea::crypto::prg;
@@ -49,7 +56,7 @@ void silent_mask_hash(std::uint64_t i, const std::uint8_t* v16,
     blk[1 + b] = static_cast<std::uint8_t>(i >> (8 * b));  // LE64
   }
   prg_ns::Aes128RoundKeys rk = prg_ns::Aes128RoundKeys::expand(v16);
-  prg_ns::aes128_encrypt_block_ref(rk, blk, out16);
+  g_block_fn(rk, blk, out16);
   secure_zero(blk, sizeof(blk));
 }
 
@@ -92,7 +99,7 @@ void silent_a_row(std::uint64_t i, std::uint8_t* a_row16) noexcept {
     blk[1 + b] = static_cast<std::uint8_t>(i >> (8 * b));  // LE64
   }
   prg_ns::Aes128RoundKeys rk = prg_ns::Aes128RoundKeys::expand(kSilentAKey);
-  prg_ns::aes128_encrypt_block_ref(rk, blk, a_row16);
+  g_block_fn(rk, blk, a_row16);
   secure_zero(blk, sizeof(blk));
 }
 
@@ -360,7 +367,7 @@ Status SilentOtReceiver::base_ot_step1(std::size_t num_ot, std::uint8_t* c_frame
         blk[1 + b] = static_cast<std::uint8_t>(k >> (8 * b));  // LE64
       }
       prg_ns::Aes128RoundKeys rk = prg_ns::Aes128RoundKeys::expand(seed_b);
-      prg_ns::aes128_encrypt_block_ref(rk, blk, tb_bytes + k * kSilentMsgBytes);
+      g_block_fn(rk, blk, tb_bytes + k * kSilentMsgBytes);
       secure_zero(blk, sizeof(blk));
     }
   }

@@ -201,6 +201,7 @@ set_source_files_properties(ops/backends/he/matmul_he.cpp PROPERTIES
 add_library(scl_ops_backends STATIC
   ops/backends/ot/matmul_ot.cpp
   ops/backends/ot/triple_ot.cpp
+  ops/backends/ot/triple_ot_silent.cpp
   ops/backends/ot/fusion_matmul.cpp
   ops/backends/ot/material_gen.cpp
   ops/backends/ot/gelu_ot.cpp
