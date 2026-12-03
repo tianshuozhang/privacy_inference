@@ -17,8 +17,8 @@
 - M2 验收记录: ctest 21/21 绿（NCS aarch64 干净树 7d0105e）；DCF 性能债修复 relu n=10^6 700s→1.88s（372×，exact-match 100%）；CIFAR ResNet-18(mini) 对拍 MATCH max err=0；HE(BFV) matmul 后端全量绿；Silent OT 离线通信 O(κ) 恒定；GC/edBits/确定性截断全绿
 - 已完成任务: 6.1-1 ~ 6.1-9 + M1 里程碑验收 + M2 全部（6.3-1/2-3/4/5/6/7-8/9）
 - M1 验收记录: ctest 15/15 绿（NCS，含 net_test 真实 TCP loopback 1001 帧/向）；MNIST fc 链 10/10 预测一致（100%）max|logit err|=0（合成数据，真数据为债务）；微基准出表（matmul 64³ 0.35ms / 128³ 3.7ms / 512×1024×512 2.63s；relu n=10³ 0.70s → n=10⁶ 700s——DCF 参考实现为 M2 优化点；全部 exact-match 100%，scl-bench/1.0 schema）；SEAL v4.7.3 aarch64 试编译+BFV 冒烟通过
-- 阻塞/债务: [重要：DCF Gen 隐私局限（研究级——eprint 2018/707 标准构造重写，网络封锁不可得）；**✅ 2026-12-03 债务批量清偿**：IKNP triple 接线（22e61d9）；softmax z0(n) 参数化 + Goldschmidt 预缩放自动化（77f60fd——n=768 域内收敛 + 真实权重自动重定标）；3PC 真三方拓扑 + TamperChannel（0f75b1b——双通道六步帧序表 + 在线帧注入检出双锚）；**剩余**：MNIST 真数据；MP-SPDZ 对拍；NP H=AES-PRF；check-self-contained.sh；clang 工具链；ct-grind/dudect；AVX2；Silent OT 直构（C 任务进行中）；IKNP 批量优化；截断受限域泄露面 edBits 对比；Z32 打包；CostModel 校准；relu_fss 零拷贝；online() malloc hook；bench schema WAN 字段；auditwheel 合规；档二 ZK；DCF SIMD；kDropFrame 用例]
-- 上次全量验收: 2026-12-03 债务 A+B 提交（77f60fd/0f75b1b，ctest 31/31）；交互协议编排铁律：双方交互协议必须双线程并行编排，顺序单线程调用=死锁（triple_ot_test 教训）
+- 阻塞/债务: [重要：DCF Gen 隐私局限（研究级——eprint 2018/707 标准构造重写，网络封锁不可得）；**✅ 2026-12-03 债务批量清偿（四项全闭环）**：IKNP triple 接线（22e61d9）；A=softmax z0(n) 参数化+Goldschmidt 预缩放自动化（77f60fd）；B=3PC 真三方拓扑+TamperChannel（0f75b1b）；C=Silent OT raw correlate 直构 triple+IKNP NEON 分发（12ce5f9——核心帧通信 3.67× 降；熵声明如实登记联合熵 ≤127bit，两版本并存按场景选）；**剩余**：MNIST 真数据；MP-SPDZ 对拍；NP H=AES-PRF；check-self-contained.sh；clang 工具链；ct-grind/dudect；AVX2；截断受限域泄露面 edBits 对比；Z32 打包；CostModel 校准；relu_fss 零拷贝；online() malloc hook；bench schema WAN 字段；auditwheel 合规；档二 ZK；DCF SIMD；kDropFrame 用例；矩阵级 triple silent 化；Base OT DH 轻量化]
+- 上次全量验收: 2026-12-03 债务 C 提交（12ce5f9，ctest 31/31——A/B/C 三债务 agent 全部闭环）；交互协议编排铁律：双方交互协议必须双线程并行编排，顺序单线程调用=死锁（triple_ot_test 教训）
 - M2 对标差距（§3.1 如实）：Pika ResNet-50 LAN ~1s——本库 relu-fss 1.88s/n=10^6（Pika ReLU ~1.5ms，差 3 个数量级——Pika 用 HE+专用 DCF 优化+GPU 级工程）；DCF 树遍历算法级优化（SIMD 4 路批量 AES）列 M3+ 性能项
 - 文档版本: v1.3（§5.3 IBackendKernel 修订：online 返回 Result、新增 bind()、指针计数）
 
