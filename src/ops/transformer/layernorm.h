@@ -43,6 +43,12 @@ namespace sharea::ops {
 // MatMulShape 同模式；放壳公开头供后端 TU down cast）。
 struct LayerNormParams {
   std::uint32_t n = 0;  // 特征维（单向量元素数）
+  // Goldschmidt 精度带预缩放位数 k（公开参数——x 份额进协议前先截 k 位等价
+  // 预缩放 α = 2^-k，var 按 4^-k 落回精度带 [0.02, 2.9]；LN 对输入缩放不变
+  // ⇒ 输出实数值不变。默认 0 = 不缩放（var 已落带）。调用方按明文权重分布
+  // 离线估计 var 档位选 k（如 server 侧 W 为 LocalPlain 可见——自动档位公式
+  // 见 bert_base.cc 头注）。k ∈ [0, 12]（var 上限 2.9·4^12 > 4.5e7 兜底）。
+  std::uint32_t prescale_bits = 0;
 };
 
 // SecureLayerNorm：LayerNorm 算子的用户 API 壳（生命周期语义同 SecureMatMul/
@@ -51,7 +57,11 @@ struct LayerNormParams {
 class SecureLayerNorm {
  public:
   // n：特征维（一维向量语义；批由调用方逐向量驱动）。
-  SecureLayerNorm(std::uint32_t n, const char* backend_name) noexcept;
+  // prescale_bits：Goldsmidt 精度带预缩放位数 k（公开参数，默认 0 = 不缩放
+  // ——var 超带 [0.02, 2.9] 时按 k 位截断预缩放落带，输出实数值不变；
+  // 后端 layernorm_ot.h 头注精度域声明）。
+  SecureLayerNorm(std::uint32_t n, const char* backend_name,
+                   std::uint32_t prescale_bits = 0) noexcept;
 
   ~SecureLayerNorm() = default;
   SecureLayerNorm(const SecureLayerNorm&) = delete;

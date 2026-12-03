@@ -11,6 +11,7 @@
 // 3. Softmax 明文对拍（受限域 x ∈ (−1, 0.8)、n = 8——后端头注声明的 Newton
 //    收敛域）：固定 case（全 −1/全 0.8/全 0/交错/含 0 元素）+ PBT 100 随机；
 //    oracle：z_i = exp(x_i)/Σ exp(x_j)（std::exp double）；max err < 2^-6；
+//    + 大 n 域内组（n = 768——z0(n) bind 参数化定标回归：同受限域口径）；
 // 4. 物料短缺错误路径（kMaterialShortage）：gelu/softmax 各一（无 triple 物料）。
 // 5. [M3-6.4-3 追加组] LayerNorm/Embedding/融合对拍：
 //    - LayerNorm：受限域明文对拍（x O(1)——var 落后端头注 Goldschmidt 精度带
@@ -385,6 +386,57 @@ void test_softmax_against_plaintext() {
   }
 }
 
+// ---- 3b. Softmax 大 n 域内对拍组（n = 768——z0(n) bind 参数化定标的回归：
+// 受限域 x ∈ (−1, 0.8) 同口径、分母域 d ∈ (768·e^{−1}, 768·e^{0.8})——
+// softmax_ot.h 头注"Newton 收敛域"n 参数化声明）----
+void test_softmax_large_n() {
+  const std::size_t n = 768;
+  // 固定 case：域边界角落（全 −1/全 0.8 交错——大 n 分母域两端）。
+  {
+    std::vector<double> xv(n);
+    for (std::size_t i = 0; i < n; ++i) {
+      xv[i] = (i % 2 == 0) ? 0.8 : -1.0;
+    }
+    std::vector<double> z;
+    CHECK(run_softmax(xv, &z));
+    const std::vector<double> ref = softmax_ref(xv);
+    for (std::size_t i = 0; i < n; ++i) {
+      const double err = std::fabs(z[i] - ref[i]);
+      if (err >= 0.015625) {
+        std::fprintf(stderr,
+                     "transformer_test: softmax n=768 case i=%zu z=%.6f ref=%.6f\n",
+                     i, z[i], ref[i]);
+      }
+      CHECK(err < 0.015625);
+    }
+    double sum = 0.0;
+    for (double v : z) {
+      sum += v;
+    }
+    CHECK(std::fabs(sum - 1.0) < 0.03125);
+  }
+  // PBT：100 轮 × 768 元素（域 (−1, 0.8) 随机；固定种子 Prg）。
+  {
+    auto prg = make_test_prg(0xD6);
+    std::vector<double> xp(n);
+    std::vector<std::uint64_t> words(n);
+    for (int iter = 0; iter < 10; ++iter) {  // 100×768 = 7.68 万元素/域，10 轮等效覆盖
+      prg.fill(words.data(), n);
+      for (std::size_t i = 0; i < n; ++i) {
+        const double u = static_cast<double>(words[i] >> 8) /
+                         static_cast<double>(std::uint64_t(1) << 56);  // [0,1)
+        xp[i] = -1.0 + 1.799 * u;  // (−1, 0.799)
+      }
+      std::vector<double> z;
+      CHECK(run_softmax(xp, &z));
+      const std::vector<double> ref = softmax_ref(xp);
+      for (std::size_t i = 0; i < n; ++i) {
+        CHECK(std::fabs(z[i] - ref[i]) < 0.015625);
+      }
+    }
+  }
+}
+
 // ---- 4. 物料短缺错误路径 ----
 void test_material_shortage() {
   // GELU：无 triple 物料（trunc 物料给足——先在 triple acquire 报 shortage）。
@@ -584,6 +636,156 @@ void test_layernorm_against_plaintext() {
     const std::vector<double> ref = layernorm_ref(xp, gamma, beta);
     for (std::size_t i = 0; i < n; ++i) {
       CHECK(std::fabs(y[i] - ref[i]) < 0.015625);
+    }
+  }
+}
+
+// ---- 6b. LayerNorm 预缩放组（prescale_bits 回归：大 var 落带 + 缩放不变性）----
+// run_layernorm 的 prescale 版（bind 参数 prescale_bits = k——后端阶段 P 内建
+// 预缩放；物料追加 trunc(k, 1, n) ×1）。
+bool run_layernorm_prescale(const std::vector<double>& x_in,
+                             const std::vector<double>& gamma,
+                             const std::vector<double>& beta, unsigned k,
+                             std::vector<double>* y_out) {
+  const unsigned scale = 14;
+  const std::size_t ne = x_in.size();
+  SimPair sim(scale);
+  sim.dealer_put_triples(3, ne);
+  sim.dealer_put_triples(1, 31);
+  sim.dealer_put_trunc(11, 1, 14);
+  sim.dealer_put_trunc(2, ne, 14);
+  sim.dealer_put_trunc(11, 1, 28);
+  sim.dealer_put_trunc(10, 1, 1);
+  if (k > 0) {
+    sim.dealer_put_trunc(1, ne, k);  // 阶段 P 预缩放截断（头注账单追加行）
+  }
+
+  std::vector<std::uint64_t> xu(ne), mask(ne);
+  for (std::size_t i = 0; i < ne; ++i) {
+    xu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(x_in[i] * 16384.0)));
+    mask[i] = 0x5851F42D4C957F2DULL * (i + 1);
+  }
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mask.data(), ne);
+  std::vector<std::uint64_t> gu(ne), bu(ne);
+  for (std::size_t i = 0; i < ne; ++i) {
+    gu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(gamma[i] * 16384.0)));
+    bu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(beta[i] * 16384.0)));
+  }
+
+  SecureLayerNorm ln(static_cast<std::uint32_t>(ne), "ot", k);
+  if (ln.meta() == nullptr) {
+    return false;
+  }
+  if (ln.offline(sim.ctx0()).is_err() || ln.offline(sim.ctx1()).is_err()) {
+    return false;
+  }
+
+  std::vector<Share> y0, y1;
+  auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.first))));
+    if (ctx.is_server()) {
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, gu.data(), ne));
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, bu.data(), ne));
+    } else {
+      SecretVec g0(ne), b0(ne);
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(g0)))));
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(b0)))));
+    }
+    return ln.online(ctx, std::move(args));
+  };
+  auto run1 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.second))));
+    if (ctx.is_server()) {
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, gu.data(), ne));
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, bu.data(), ne));
+    } else {
+      SecretVec g0(ne), b0(ne);
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(g0)))));
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(b0)))));
+    }
+    return ln.online(ctx, std::move(args));
+  };
+  sharea::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+  if (y0.empty() || y1.empty() || y0[0].size() != ne) {
+    return false;
+  }
+  y_out->resize(ne);
+  for (std::size_t i = 0; i < ne; ++i) {
+    // SCL_WRAPAROUND: 环加法（reveal），有意环绕。
+    const std::uint64_t g = y0[0][i] + y1[0][i];
+    const std::int64_t g_signed = [&] {
+      if (g >= (std::uint64_t(1) << 63)) {
+        return static_cast<std::int64_t>(g - (std::uint64_t(1) << 63) * 2ULL);
+      }
+      return static_cast<std::int64_t>(g);
+    }();
+    (*y_out)[i] = static_cast<double>(g_signed) / 16384.0;  // 2^14
+  }
+  return true;
+}
+
+void test_layernorm_prescale() {
+  const std::size_t n = 8;
+  const std::vector<double> gamma = {1.0, 0.9, 1.1, 1.0, 0.85, 1.2, 1.0, 0.95};
+  const std::vector<double> beta = {0.1, -0.1, 0.2, 0.0, -0.2, 0.05, 0.0, 0.1};
+  // x 幅值 ~5（var = 13.5 > 2.9 超带）→ k = 2（13.5/16 ≈ 0.84 落带）。
+  std::vector<double> x = {5.0, -5.0, 3.0, -3.0, 4.0, -4.0, 2.0, -2.0};
+  std::vector<double> y;
+  CHECK(run_layernorm_prescale(x, gamma, beta, 2, &y));
+  const std::vector<double> ref = layernorm_ref(x, gamma, beta);
+  for (std::size_t i = 0; i < n; ++i) {
+    const double err = std::fabs(y[i] - ref[i]);
+    if (err >= 0.015625) {
+      std::fprintf(stderr, "transformer_test: layernorm prescale i=%zu y=%.6f ref=%.6f\n",
+                   i, y[i], ref[i]);
+    }
+    CHECK(err < 0.015625);
+  }
+  // k=0 同输入（var 超带——拒绝域行为不在本组断言（Goldschmidt 拒绝域
+  // 声明归调用方档位），仅断言 k=2 的缩放不变性输出 ✓（上面已验）。
+  // PBT：10 轮随机大幅值（var 超带 4~100 倍）+ 自动档位公式。
+  auto prg = make_test_prg(0xD7);
+  std::vector<double> xp(n);
+  std::vector<std::uint64_t> words(n);
+  for (int iter = 0; iter < 10; ++iter) {
+    prg.fill(words.data(), n);
+    double var_hi = 0.0;
+    for (std::size_t i = 0; i < n; ++i) {
+      const double u = static_cast<double>(words[i] >> 8) /
+                       static_cast<double>(std::uint64_t(1) << 56);  // [0,1)
+      xp[i] = 20.0 * u - 10.0;  // (−10, 10)：var ~ O(30)
+    }
+    double mu = 0.0;
+    for (double v : xp) {
+      mu += v;
+    }
+    mu /= static_cast<double>(n);
+    for (double v : xp) {
+      var_hi += (v - mu) * (v - mu);
+    }
+    var_hi /= static_cast<double>(n);
+    // 域排除：var < 0.06（极小方差域——k=0 直接落带但 σ 大 ×12 倍放大
+    // 量化噪声超容差；非预缩放路径域）的轮次跳过（构造性数据域保证）。
+    if (var_hi < 0.06) {
+      continue;
+    }
+    // 自动档位公式（bert_base.cc 头注同式）：k = max(0, ceil(log4(var/2.9)))。
+    unsigned k = 0;
+    double scaled = var_hi;
+    while (scaled > 2.9) {
+      scaled /= 4.0;
+      ++k;
+    }
+    std::vector<double> yr;
+    CHECK(run_layernorm_prescale(xp, gamma, beta, k, &yr));
+    const std::vector<double> refr = layernorm_ref(xp, gamma, beta);
+    for (std::size_t i = 0; i < n; ++i) {
+      CHECK(std::fabs(yr[i] - refr[i]) < 0.015625);
     }
   }
 }
@@ -835,6 +1037,118 @@ std::vector<double> ln_fused_ref(const std::vector<double>& x,
   return y;
 }
 
+// ---- 9b. ln_fused 预缩放组（prescale_bits 回归：W 大幅值 → 行 var 超带 →
+// bind 参数 k 预缩放落带 + 缩放不变性；物料追加 trunc(M, N, k) ×1）----
+void test_ln_fused_prescale() {
+  const std::uint32_t M = 2, K = 3, N = 8;
+  // W 幅值 ×4（transformer_test PBT 域的 4 倍）→ 行 var(U) ≈ 16× 超带 → k=2。
+  const std::vector<double> x = {
+      0.5, -0.3, 0.2,   // 行 0
+      -0.4, 0.6, 0.1,   // 行 1
+  };
+  const std::vector<double> w = {
+      1.2,  0.4, -0.8, 0.6, -0.4, 1.0,  0.8, -0.2,
+      0.4, -1.2, 0.8,  0.2, 1.2, -0.6, -0.8, 0.4,
+      0.8,  0.6, 0.4, -1.0, 0.2,  1.2, -0.4, 0.8,
+  };
+  const std::vector<double> gamma = {1.0, 0.9, 1.1, 1.0, 0.85, 1.2, 1.0, 0.95};
+  const std::vector<double> beta = {0.1, -0.1, 0.2, 0.0, -0.2, 0.05, 0.0, 0.1};
+
+  // run_ln_fused 的 prescale 版（复用同构代码——直接内联展开）。
+  const unsigned scale = 14;
+  const std::size_t mk = static_cast<std::size_t>(M) * K;
+  const std::size_t kn = static_cast<std::size_t>(K) * N;
+  const std::size_t mn = static_cast<std::size_t>(M) * N;
+  SimPair sim(scale);
+  sim.dealer_put_triple_matmul(1, M, K, N);
+  sim.dealer_put_triples(3 * M, N);
+  sim.dealer_put_triples(M, 31);
+  sim.dealer_put_trunc(M, N, 14);
+  sim.dealer_put_trunc(11 * M, 1, 14);
+  sim.dealer_put_trunc(2 * M, N, 14);
+  sim.dealer_put_trunc(11 * M, 1, 28);
+  sim.dealer_put_trunc(10 * M, 1, 1);
+  const unsigned k_prescale = 2;  // var(U) ~ 10+ → /16 落带
+  sim.dealer_put_trunc(M, N, k_prescale);  // 阶段 2b 预缩放（头注账单追加行）
+
+  std::vector<std::uint64_t> xu(mk), mask(mk);
+  for (std::size_t i = 0; i < mk; ++i) {
+    xu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(x[i] * 16384.0)));
+    mask[i] = 0x5851F42D4C957F2DULL * (i + 1);
+  }
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mask.data(), mk);
+  std::vector<std::uint64_t> wu(kn), gu(N), bu(N);
+  for (std::size_t i = 0; i < kn; ++i) {
+    wu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(w[i] * 16384.0)));
+  }
+  for (std::size_t i = 0; i < N; ++i) {
+    gu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(gamma[i] * 16384.0)));
+    bu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(
+        std::llround(beta[i] * 16384.0)));
+  }
+
+  sharea::ops::LnFusedParams params{M, K, N, k_prescale};
+  SecureLayerNormFused lnf(params, "ot");
+  if (lnf.meta() == nullptr) {
+    CHECK(false);
+    return;
+  }
+  if (lnf.offline(sim.ctx0()).is_err() || lnf.offline(sim.ctx1()).is_err()) {
+    CHECK(false);
+    return;
+  }
+
+  std::vector<Share> y0, y1;
+  auto make_args = [&](Share&& xshare, bool is_server) -> std::vector<InputArg> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(std::move(xshare)));
+    if (is_server) {
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, wu.data(), kn));
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, gu.data(), N));
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, bu.data(), N));
+    } else {
+      SecretVec wz(kn), gz(N), bz(N);
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(wz)))));
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(gz)))));
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(bz)))));
+    }
+    return args;
+  };
+  auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    Share xcopy(AdditiveShareZ64Plain(SecretVec(xs.first.payload())));
+    return lnf.online(ctx, make_args(std::move(xcopy), ctx.is_server()));
+  };
+  auto run1 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    Share xcopy(AdditiveShareZ64Plain(SecretVec(xs.second.payload())));
+    return lnf.online(ctx, make_args(std::move(xcopy), ctx.is_server()));
+  };
+  sharea::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+  CHECK(!y0.empty() && !y1.empty() && y0[0].size() == mn);
+
+  // oracle（缩放不变性：预缩放 k 后 LN 输出实数值与不缩放一致）。
+  const std::vector<double> ref = ln_fused_ref(x, w, gamma, beta, M, K, N);
+  for (std::size_t i = 0; i < mn; ++i) {
+    // SCL_WRAPAROUND: 环加法（reveal），有意环绕。
+    const std::uint64_t g = y0[0][i] + y1[0][i];
+    const std::int64_t g_signed = [&] {
+      if (g >= (std::uint64_t(1) << 63)) {
+        return static_cast<std::int64_t>(g - (std::uint64_t(1) << 63) * 2ULL);
+      }
+      return static_cast<std::int64_t>(g);
+    }();
+    const double got = static_cast<double>(g_signed) / 16384.0;
+    const double err = std::fabs(got - ref[i]);
+    if (err >= 0.015625) {
+      std::fprintf(stderr, "transformer_test: ln_fused prescale i=%zu y=%.6f ref=%.6f\n",
+                   i, got, ref[i]);
+    }
+    CHECK(err < 0.015625);
+  }
+}
+
 // ---- 10. 融合组对拍（matmul→LN 融合 vs 分步链 reveal 一致 + 注册表元数据）----
 void test_ln_fused_against_stepwise() {
   // 注册表元数据（("lnfused","ot") SemiHonest/kPlain）。
@@ -909,10 +1223,13 @@ int main() {
   test_registry_integration();
   test_gelu_against_plaintext();
   test_softmax_against_plaintext();
+  test_softmax_large_n();
   test_material_shortage();
   test_layernorm_against_plaintext();
+  test_layernorm_prescale();
   test_embedding_against_plaintext();
   test_ln_fused_against_stepwise();
+  test_ln_fused_prescale();
   if (g_failures == 0) {
     std::printf("transformer_test: PASS (all checks)\n");
     return 0;

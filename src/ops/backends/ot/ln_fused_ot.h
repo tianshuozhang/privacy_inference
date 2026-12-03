@@ -37,12 +37,19 @@
 //   协议同 matmul_ot 步骤 1-4——物料 triple_matmul_shape(M, K, N)）。
 // 阶段 2（行重缩放段，逐行截断）：每行 i：<U_i>_j = trunc(u_ij, s)
 //   （trunc_share；share 域直传到阶段 3——不经 Share 边界，融合点本体）。
+// 阶段 2b（可选，Goldschmidt 精度带预缩放——bind 参数 prescale_bits = k > 0
+//   时激活）：U 行份额再截 k 位（等价预缩放 α = 2^-k），行 var(U) 按 4^-k
+//   落回精度带 [0.02, 2.9]；LN 缩放不变性 ⇒ 输出实数值不变（"公开预缩放
+//   组合规则"内建化——替换调用方的链级手动 trunc 配平）。k = 0 零开销直通。
 // 阶段 3（LayerNorm 段，逐行 = layernorm_ot 协议 A-E 原样）：μ_i/var_i/
 //   Goldschmidt z → 1/σ（k = 10 轮）/y_i = v̂/σ·γ + β。
 //
 // Goldschmidt 精度域声明：同 layernorm_ot.h 头注逐字口径——声明精度带
-// var ∈ [0.02, 2.9]（每行 U 值 O(1)、n = N ≥ 2 前提）；公开预缩放组合规则
-// 与拒绝域声明同源后端，调用方保证。
+// var ∈ [0.02, 2.9]（每行 U 值 O(1)、n = N ≥ 2 前提）；**var 超带时的公开
+// 预缩放组合规则已内建为 bind 参数 prescale_bits = k（α = 2^-k，var 按
+// 4^-k 落带；k = ceil(log4(var_hi/2.9))，server 侧 W 为 LocalPlain 可见可
+// 自动算档——bert_base.cc 头注的档位公式）**；拒绝域（k 不足时 var ≥ 3
+// 的 σ 翻号）归调用方档位估计保证。
 //
 // ============ 物料账单（每次 online 消耗；dealer/测试 agent 按此入池） ============
 //   triple_material_type(), triple_matmul_shape(M, K, N)    × 1   [matmul 段]
@@ -56,6 +63,8 @@
 //   trunc_material_type(2s), shape(1) × 11M [var（2s 位截断）+
 //                                             每轮 u = trunc(var·z², 2s)]
 //   trunc_material_type(1),  shape(1) × 10M [每轮 h = trunc((3−u)/2, 1)]
+//   **prescale_bits = k > 0 时追加**：trunc_material_type(k), shape(N) × M
+//                                             [阶段 2b 逐行预缩放截断]
 //
 // ============ 正确性（份额代数） ============
 // matmul 段/trunc 段/LN 段分别逐字沿用 matmul_ot / share::trunc_share /
@@ -65,7 +74,7 @@
 // 推导同 layernorm_ot（v̂²·q₁ 峰值 ~2^42 ≪ 2^62；s ≤ 30）。
 //
 // CT 声明（§4.1）：全部分支仅依赖公开元数据（kind/角色/party_id/公开参数
-// M/K/N/s）——SCL_CT_PUB 语义；份额循环直线无分支。
+// M/K/N/s/prescale_bits）——SCL_CT_PUB 语义；份额循环直线无分支。
 //
 // 注册：SCL_REGISTER_BACKEND("lnfused", "ot", ...)（cpp 尾）；
 // meta：SecurityLevel = kSemiHonest、auth_compat = kPlain。
@@ -87,8 +96,8 @@ namespace sharea::ops::backends {
 // LayerNormFusedOtBackend：("lnfused", "ot") 后端。
 //
 // 生命周期：工厂构造 → bind(&LnFusedParams)（壳调用；M/K/N ≥ 1 且 N ≥ 2——
-// N=1 时 v̂ ≡ 0 除零域，构造期拒绝）→ offline（池预检 + 记录 scale）→
-// online（可多次：每次消耗头注物料账单一份）。
+// N=1 时 v̂ ≡ 0 除零域，构造期拒绝；prescale_bits ∈ [0, 12]——超域拒绝）→
+// offline（池预检 + 记录 scale）→ online（可多次：每次消耗头注物料账单一份）。
 // 线程契约：一个实例属一方的一个调用线程。
 class LayerNormFusedOtBackend final : public IBackendKernel {
  public:
@@ -117,6 +126,7 @@ class LayerNormFusedOtBackend final : public IBackendKernel {
   std::uint32_t m_m = 0;
   std::uint32_t m_k = 0;
   std::uint32_t m_n = 0;
+  std::uint32_t m_prescale = 0;  // 精度带预缩放位数 k（bind 记录；0 = 不缩放）
   unsigned m_scale = 0;  // 定点 s（offline 记录）
   VerifySession m_verify;
 };

@@ -19,7 +19,7 @@ SecureLayerNormFused::SecureLayerNormFused(LnFusedParams shape,
   }
   IBackendKernel* kernel = mk.value();
   m_kernel.reset(kernel);
-  LnFusedParams params{shape.M, shape.K, shape.N};
+  LnFusedParams params{shape.M, shape.K, shape.N, shape.prescale_bits};
   Status s = kernel->bind(&params);
   if (s.is_err()) {
     m_kernel.reset();

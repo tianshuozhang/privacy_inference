@@ -7,8 +7,14 @@
 // server 持权重的 2PC 主轴，client 传 LocalPlain 是明文泄露级编排错误）；
 // server kLocalPlain 时份额化视角 <γ>_server = γ、<γ>_client = 0）。
 //
-// 阶段 A（μ）：
-//   <Σx>_i 本地求和（环加）→ ×公开常数 q₁ = floor(2^s/n)（定点 1/n 量化，
+// 阶段 P（可选，Goldschmidt 精度带预缩放——bind 参数 prescale_bits = k > 0
+// 时激活）：x 份额先截 k 位（trunc_share，等价预缩放 α = 2^-k），行 var 按
+// 4^-k 落回精度带 [0.02, 2.9]；LN 对输入缩放不变 ⇒ 输出 y 实数值不变。
+// 这是头注"Goldschmidt 精度域声明"的公开预缩放组合规则**内建化**——调用方
+// 原需手动链级 trunc 的配平改为 bind 参数（公开值，无 CT 约束）。k = 0
+// （默认）零开销直通。
+//
+// 阶段 A（μ）：//   <Σx>_i 本地求和（环加）→ ×公开常数 q₁ = floor(2^s/n)（定点 1/n 量化，
 //   scale 2s）→ trunc s 位 → <μ>_i（scale s）。
 // 阶段 B（v̂）：<v̂>_i = <x>_i − <μ>_i（本地环减）。
 // 阶段 C（var）：
@@ -43,7 +49,11 @@
 //   - 任务书测试域 var ∈ [0.01, 100] 的覆盖方式：**公开预缩放组合规则**——
 //     LayerNorm 对输入缩放不变（x → αx 时 v̂、σ 同缩放、y 不变），调用方可用
 //     公开常数 α 预缩放 x 把 var 落入 [0.02, 2.9] 精度带（如 var=100 →
-//     α=1/6 → var'≈2.78），输出不受影响。var≈0（常向量）是除零域，排除。
+//     α=1/6 → var'≈2.78），输出不受影响。**本后端已内建该规则：bind 参数
+//     prescale_bits = k ⇔ α = 2^-k（var 按 4^-k 落带，k = ceil(log4(var/2.9))，
+//     k = 0 即 var 已落带）——真实权重 var 超带时调用方按明文权重分布离线
+//     估计 var 档位选 k（server 侧 W 为 LocalPlain 可见，可自动算档）**。
+//     var≈0（常向量）是除零域，排除。
 //   - M3+ 改进路径（如实声明）：A2B 位分解归一化 z₀（share/convert 的
 //     edBits）可全域收敛，未在本版实现（正确性优先、测试域受限声明）。
 //
@@ -57,6 +67,8 @@
 //   trunc_material_type(2s), shape(1) × 11  [var（Σv̂²·q₁ raw scale 3s 的
 //                                             2s 位截断）+ 每轮 u = trunc(var·z², 2s)]
 //   trunc_material_type(1),  shape(1) × 10  [每轮 h = trunc((3−u)/2, 1)]
+//   **prescale_bits = k > 0 时追加**：trunc_material_type(k), shape(n) × 1
+//                                             [阶段 P 预缩放截断（每 online 1 份）]
 //
 // ============ 正确性（份额代数，逐条） ============
 // Beaver 乘法（share/triple.h 契约）：<a·b>_i = <C>_i + e·<b>_i + f·<a>_i − i·e·f，
@@ -69,7 +81,7 @@
 // ≤ 2^50——全部满足截断协议 |x| < 2^62 前置）。s ≤ 30（2s ≤ 60 headroom）。
 //
 // CT 声明（§4.1）：全部分支仅依赖公开元数据（kind/角色/party_id/公开参数
-// n/s）——SCL_CT_PUB 语义；份额循环直线无分支。无秘密参与分支。
+// n/s/prescale_bits）——SCL_CT_PUB 语义；份额循环直线无分支。无秘密参与分支。
 //
 // 注册：SCL_REGISTER_BACKEND("layernorm", "ot", ...)（cpp 尾）；
 // meta：SecurityLevel = kSemiHonest、auth_compat = kPlain。
@@ -101,7 +113,7 @@ class LayerNormOtBackend final : public IBackendKernel {
   LayerNormOtBackend& operator=(const LayerNormOtBackend&) = delete;
 
   // 参数绑定（params -> const LayerNormParams*；bind 内拷贝；n ≥ 2——n=1 时
-  // v̂ ≡ 0、var ≡ 0 是除零域，构造期拒绝）。
+  // v̂ ≡ 0、var ≡ 0 是除零域，构造期拒绝；prescale_bits ∈ [0, 12]——超域拒绝）。
   [[nodiscard]] Status bind(const void* params) override;
 
   // offline：池预检（延迟语义同 matmul-ot：dealer 物料由 sim/部署侧入池，
@@ -119,6 +131,7 @@ class LayerNormOtBackend final : public IBackendKernel {
 
  private:
   std::uint32_t m_n = 0;
+  std::uint32_t m_prescale = 0;  // 精度带预缩放位数 k（bind 记录；0 = 不缩放）
   unsigned m_scale = 0;  // 定点 s（offline 记录）
   VerifySession m_verify;
 };

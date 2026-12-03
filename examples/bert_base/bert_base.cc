@@ -15,30 +15,34 @@
 // ============ 层链与 scale 链（任务书规格，逐字对齐）============
 // 全链定点 scale 14（ctx.scale()）：
 //   embedding（协议精确，输出 scale 14）
-//   → **预缩放 trunc 1 位**（见"Goldschmidt 精度带预缩放"节）
-//   → 每层 [ln_fused1(x·W1, γ1, β1)（输出 scale 14）
+//   → 每层 [ln_fused1(x·W1, γ1, β1, prescale_bits=k1[l])（输出 scale 14；
+//          预缩放已内建到后端阶段 2b——见"Goldschmidt 精度带预缩放"节）
 //          → gelu（**输出 scale 20**——gelu_ot.h 头注步骤 5：G·2^20）
 //          → **显式截断 6 位（scale 20 → 14）**——ln_fused 输入要求 scale 14，
-//          中间必须截回（6.4-3 遗留验证点：链级截断路线）
-//          → **预缩放 trunc 2 位**（精度带路线，见下节）
-//          → ln_fused2(·W2, γ2, β2)（输出 scale 14）
-//          → 层输出**预缩放 trunc 2 位**（喂下一层 ln_fused1）] × 2 层
+//          中间必须截回（6.4-3 遗留验证点：链级截断路线）]
+//          → ln_fused2(·W2, γ2, β2, prescale_bits=k2[l])（输出 scale 14）] × 2 层
 //   → final matmul x·W_out（768×1000，raw scale 28）
 //   → **显式截断 14 位（raw 2s → s）**（tests/ops_test.cc "mini 网络层链" 的
 //      dealer_put_trunc + share::trunc_share 层截断路线——同一路线照抄）
 //   → reveal logits（M×1000）→ /2^14 解码。
 //
-// ============ Goldschmidt 精度带预缩放（sanctioned 组合规则）============
+// ============ Goldschmidt 精度带预缩放（后端内建 + 自动档位）============
 // ln_fused 的 1/σ Goldschmidt 迭代声明精度带 var ∈ [0.02, 2.9]（ln_fused_ot.h
 // 头注逐字同源）；var ≥ 3 是**拒绝域**（z 变负、σ 符号翻转——实测垃圾输出）。
-// 本链合成权重 N(0,0.05)·768 内维使 u = x·W 的逐行 var 实测 3.2~43.2（超带）。
-// 修法 = 后端头注的公开预缩放组合规则：LayerNorm 对输入缩放不变
-//   （x → αx 时 v̂、σ 同缩放、y 不变），份额预缩放 α = 2^-k = trunc_share
-//   k 位（var 按 α² = 4^-k 落回带内；输出 y 实数值不变）。
-// 逐处位数（NCS 明文实测 var 定标）：l0 ln_fused1 前 1 位（var 3.2→0.81~1.02）、
-//   l0/l1 ln_fused2 前 2 位（13.6~18.4 / 15.0~17.0 → ÷4 ≈ 1）、
-//   l1 ln_fused1 前 2 位（36.9~43.2 → ÷4 = 2.31~2.70）。全部落 [0.02, 2.9] ✓。
-// 预缩放 = 链级 trunc（每处 trunc(1, ne, k) 物料 + 1 轮 online）。
+// 本链合成权重 N(0,0.05)·768 内维使 U = x·W 的逐行 var 实测 3.2~43.2（超带）。
+// 修法（M3+ 债务任务 A 落地）：**ln_fused_ot bind 参数 prescale_bits = k 内建
+// 预缩放**（后端阶段 2b：U 行份额截 k 位 = 预缩放 α = 2^-k，行 var 按 4^-k
+// 落带；LN 缩放不变性 ⇒ 输出 y 实数值不变——替换本示例此前 5 处链级手动
+// trunc 配平）。
+// **自动档位公式（server 侧 W 明文可见——本 sim 单进程两方同算，真实部署
+// 由 server 算 k 后作为公开参数下发 client（k 是公开值，无泄露））**：
+// 明文同链前向预跑得每处逐行 var ∈ [var_lo, var_hi]，档位
+//   k = max(0, ceil(log4(var_hi / 2.9)))（带上界落带），并断言
+//   var_lo / 4^k ≥ 0.02（带下界不脱带——var 跨度 > 4^7.2 时单档失效，
+//   需 A2B 归一化 z0 路线，本合成权重域内不触发）。
+// 参考（NCS 明文实测 var）：l0 ln_fused1 前 var 3.2~4.1（k=1）、l0/l1
+// ln_fused2 前 13.6~18.4/15.0~17.0（k=2）、l1 ln_fused1 前 36.9~43.2（k=2）
+// ——自动档位公式复算同值 ✓。
 //
 // 截断 API 选库内 sanctioned 路线：share/truncation.h 的 trunc_share
 //   （share::share::truncation 概率截断 + 受限域 mask，online 1 轮；
@@ -61,26 +65,23 @@
 //   triples(3M,N) + triples(M,31) + trunc(M,N,14) + trunc(11M,1,14) +
 //   trunc(2M,N,14) + trunc(11M,1,28) + trunc(10M,1,1)（ln_fused_ot.h 账单）
 //   → 全链 4 处（每层 2 处 × 2 层）×4；
+//   · 预缩放内建物料（prescale_bits = k > 0 处追加）：trunc(M, N, k) ×1/处
+//     （后端阶段 2b 逐行消费；k 值 = 自动档位——见头注预缩放节）；
 // - gelu（ne=6144）：triples(14,ne) + trunc(1,ne,14) + trunc(14,ne,20) +
 //   trunc(1,ne,1)（gelu_ot.h 账单）→ 2 层 ×2；
-// - 链级截断（全部 trunc_share 路线，物料 trunc(1, ne, s)）：
-//   · gelu 后截 6 位（scale 20→14）：×2（每层 1 处）；
-//   · Goldschmidt 精度带预缩放：l0 ln_fused1 前 1 位 + 各 ln_fused2 前 2 位 ×2 +
-//     l1 ln_fused1 前 2 位 + 层输出（喂下层 ln_fused1）2 位 ×2 → 共 6 处
-//     （1 位 ×1 + 2 位 ×5；层输出预缩放与下层输入预缩放同一处——层间共享，
-//     实际 5 处独立截断：l0_pre1(1)、l0_pre2(2)、层间(2)、l1_pre2(2)——
-//     l1 ln_fused1 的预缩放即 l0 层输出已截部分再补 0？不——见代码逐处注释）；
+// - 链级截断（gelu 后截 6 位：scale 20→14，×2 每层 1 处，trunc(1, ne, 6)
+//   物料 + 1 轮 online）；
 // - final matmul：triple_matmul(1, 8, 768, 1000) ×1 + trunc(1, M*1000, 14) ×1。
 //
 // ============ 容差预算推导（逐算子头注预算的链式累加）============
 // - embedding：协议精确（无预算贡献，仅定点编码 2^-15）；
 // - ln_fused：Goldschmidt 近似 + 截断噪声，头注预算 2^-6 = 0.015625/元素
-//   （var 落精度带 [0.02, 2.9] 前提——预缩放路由保证）；
+//   （var 落精度带 [0.02, 2.9] 前提——prescale_bits 自动档位保证）；
 // - gelu：Chebyshev 拟合 + 定点管线，头注预算 2^-6/元素；
 // - 层间放大：合成权重 N(0,0.05)，768 内维 → 每层激活 O(1)（LN 归一方差，
 //   增益 ~1.4——层误差按 ~O(1) 增益线性传播，不指数放大）；
 // - 全链 4 处 ln_fused + 2 处 gelu = 6 个带预算算子 + 链级截断
-//   （gelu 截 6 位 2^-14 ×2 + 预缩放截断 2^-12~2^-16 量化噪声 ×5）
+//   （gelu 截 6 位 2^-14 ×2 + 后端内建预缩放截断 2^-12~2^-16 量化噪声 ×4 处）
 //   + 终投影定点舍入（2^-15 · 768 内积累积 ~2^-4 保守）。
 //   预算：6 × 2^-6 × 层增益 1.4 ≈ 0.13，加终段 ≈ 0.15 → **声明容差
 //   0.25**（预算 2^-6 链式累加 + 放大裕量；实测 max err 见输出，须在容差内）。
@@ -323,25 +324,90 @@ Result<AdditiveShareZ64Plain> trunc6(PartyCtx& ctx,
   return Result<AdditiveShareZ64Plain>::ok(std::move(t.value()));
 }
 
-// Goldschmidt 精度带预缩放（份额截 k 位——截后环值读作 scale 14 = 原值·2^-k；
-// LN 缩放不变性保证输出实数值不变，量化噪声 2^-14 级。头注"精度带预缩放"节）。
-Result<AdditiveShareZ64Plain> prescale(PartyCtx& ctx,
-                                       AdditiveShareZ64Plain&& in, unsigned k) {
-  if (k == 0) {
-    return Result<AdditiveShareZ64Plain>::ok(std::move(in));
-  }
-  auto t = sharea::share::trunc_share(in, k, ctx.party(), ctx.pool());
-  if (t.is_err()) {
-    return Result<AdditiveShareZ64Plain>::err(t.error());
-  }
-  return Result<AdditiveShareZ64Plain>::ok(std::move(t.value()));
-}
-
 // 份额拷贝（SecretVec 拷贝后 move 构造——Share::as_z64_plain 的拷贝路径
 // 同款；链上 cur 原值保留给后续步骤）。
 AdditiveShareZ64Plain clone_share(const AdditiveShareZ64Plain& s) {
   SecretVec copy(s.payload());
   return AdditiveShareZ64Plain(std::move(copy));
+}
+
+// ---- Goldschmidt 精度带自动档位（头注"Goldschmidt 精度带预缩放"节）----
+// 明文同链前向预跑得每处逐行 var ∈ [var_lo, var_hi]，档位
+//   k = max(0, ceil(log4(var_hi/2.9)))（带上界落带）+ var_lo/4^k ≥ 0.02 断言。
+// 输出 ks1[l]/ks2[l] = 第 l 层 ln_fused1/ln_fused2 的 prescale_bits。
+// （真实部署：server 侧 W 明文可见可同式算 k，k 是公开值可下发 client——
+// 本 sim 单进程两方同算一致性天然成立。）
+bool compute_prescale_tiers(const BertData& d, std::vector<std::uint32_t>* ks1,
+                            std::vector<std::uint32_t>* ks2) {
+  ks1->assign(kNumLayers, 0);
+  ks2->assign(kNumLayers, 0);
+  // x0 = embedding 行（明文，oracle_forward 同式）。
+  std::vector<double> x(static_cast<std::size_t>(kTokens) * kHidden);
+  for (std::uint32_t i = 0; i < kTokens; ++i) {
+    const std::size_t row = static_cast<std::size_t>(d.tokens[i]) * kHidden;
+    for (std::uint32_t j = 0; j < kHidden; ++j) {
+      x[static_cast<std::size_t>(i) * kHidden + j] = d.embed[row + j];
+    }
+  }
+  const double kBandHi = 2.9;   // 精度带上界（ln_fused_ot.h 头注声明）
+  const double kBandLo = 0.02;  // 精度带下界
+  for (std::uint32_t l = 0; l < kNumLayers; ++l) {
+    // var 档计算 → k → 行 var/4^k 落带 → LN/GELU 前向推 x。
+    for (int pos = 0; pos < 2; ++pos) {
+      const std::vector<double>& w = (pos == 0) ? d.w1[l] : d.w2[l];
+      const std::vector<double>& g = (pos == 0) ? d.g1[l] : d.g2[l];
+      const std::vector<double>& b = (pos == 0) ? d.b1[l] : d.b2[l];
+      // U = x·W（明文）→ 逐行 var。
+      const std::vector<double> u = mat_ref(x, w, kTokens, kHidden, kHidden);
+      double var_lo = 1e300, var_hi = 0.0;
+      for (std::uint32_t i = 0; i < kTokens; ++i) {
+        double mu = 0.0;
+        for (std::uint32_t j = 0; j < kHidden; ++j) {
+          mu += u[static_cast<std::size_t>(i) * kHidden + j];
+        }
+        mu /= static_cast<double>(kHidden);
+        double var = 0.0;
+        for (std::uint32_t j = 0; j < kHidden; ++j) {
+          const double v = u[static_cast<std::size_t>(i) * kHidden + j] - mu;
+          var += v * v;
+        }
+        var /= static_cast<double>(kHidden);
+        if (var < var_lo) {
+          var_lo = var;
+        }
+        if (var > var_hi) {
+          var_hi = var;
+        }
+      }
+      // 档位公式（头注）：k = max(0, ceil(log4(var_hi/2.9)))。
+      std::uint32_t k = 0;
+      if (var_hi > kBandHi) {
+        double scaled = var_hi;
+        while (scaled > kBandHi) {
+          scaled /= 4.0;
+          ++k;
+        }
+      }
+      // 带下界断言（var 跨度 > 4^k·2.9/0.02 时单档失效——A2B 路线域）。
+      if (var_lo / std::pow(4.0, static_cast<double>(k)) < kBandLo) {
+        std::fprintf(stderr,
+                     "bert_base: prescale tier FAIL: var span too wide "
+                     "(pos=%d layer=%u var_lo=%.4f var_hi=%.4f k=%u)\n",
+                     pos, l, var_lo, var_hi, k);
+        return false;
+      }
+      (* (pos == 0 ? ks1 : ks2))[l] = k;
+      // 前向推 x：h = LN(u)（明文 oracle——缩放不变性：与预缩放后的协议
+      // LN 输出同实数值）。
+      const std::vector<double> h = ln_ref(u, g, b, kTokens, kHidden);
+      if (pos == 0) {
+        x = gelu_ref(h);
+      } else {
+        x = h;
+      }
+    }
+  }
+  return true;
 }
 
 }  // namespace
@@ -380,16 +446,34 @@ int main(int argc, char** argv) {
     sim.dealer_put_triple_matmul(2, 1, kVocab, kHidden);
   }
 
-  // ln_fused ×4 处（每层 2 处 × 2 层；M=8, K=768, N=768 的 ln_fused_ot 账单）。
-  for (int c = 0; c < 4; ++c) {
-    sim.dealer_put_triple_matmul(1, kTokens, kHidden, kHidden);
-    sim.dealer_put_triples(3 * kTokens, kHidden);
-    sim.dealer_put_triples(kTokens, 31);
-    sim.dealer_put_trunc(kTokens, kHidden, kScale);
-    sim.dealer_put_trunc(11 * kTokens, 1, kScale);
-    sim.dealer_put_trunc(2 * kTokens, kHidden, kScale);
-    sim.dealer_put_trunc(11 * kTokens, 1, 2 * kScale);
-    sim.dealer_put_trunc(10 * kTokens, 1, 1);
+  // ---- Goldschmidt 精度带自动档位（头注预缩放节：明文前向 var 档 → k）----
+  std::vector<std::uint32_t> ks1, ks2;
+  if (!compute_prescale_tiers(d, &ks1, &ks2)) {
+    return 1;
+  }
+  for (std::uint32_t l = 0; l < kNumLayers; ++l) {
+    std::printf("bert_base: prescale tier layer %u: ln_fused1 k=%u, "
+                "ln_fused2 k=%u\n",
+                l, ks1[l], ks2[l]);
+  }
+
+  // ln_fused ×4 处（每层 2 处 × 2 层；M=8, K=768, N=768 的 ln_fused_ot 账单
+  // + prescale_bits = k > 0 时追加 trunc(M, N, k)）。
+  for (std::uint32_t l = 0; l < kNumLayers; ++l) {
+    for (int pos = 0; pos < 2; ++pos) {
+      const std::uint32_t k = (pos == 0) ? ks1[l] : ks2[l];
+      sim.dealer_put_triple_matmul(1, kTokens, kHidden, kHidden);
+      sim.dealer_put_triples(3 * kTokens, kHidden);
+      sim.dealer_put_triples(kTokens, 31);
+      sim.dealer_put_trunc(kTokens, kHidden, kScale);
+      sim.dealer_put_trunc(11 * kTokens, 1, kScale);
+      sim.dealer_put_trunc(2 * kTokens, kHidden, kScale);
+      sim.dealer_put_trunc(11 * kTokens, 1, 2 * kScale);
+      sim.dealer_put_trunc(10 * kTokens, 1, 1);
+      if (k > 0) {
+        sim.dealer_put_trunc(kTokens, kHidden, k);
+      }
+    }
   }
 
   // gelu ×2 层（ne = 6144 的 gelu_ot 账单）。
@@ -400,13 +484,7 @@ int main(int argc, char** argv) {
     sim.dealer_put_trunc(1, kNe, 1);
     // gelu 后链级截断 6 位（scale 20 → 14）。
     sim.dealer_put_trunc(1, kNe, 6);
-    // Goldschmidt 精度带预缩放：ln_fused2 前截 2 位（每层）。
-    sim.dealer_put_trunc(1, kNe, 2);
   }
-  // 精度带预缩放（头注账单）：embedding 后 l0 ln_fused1 前 1 位 +
-  // 层间（l0 层输出 → l1 ln_fused1）2 位。
-  sim.dealer_put_trunc(1, kNe, 1);
-  sim.dealer_put_trunc(1, kNe, 2);
 
   // final matmul：triple_matmul(1, 8, 768, 1000) + trunc(1, 8000, 14)。
   sim.dealer_put_triple_matmul(1, kTokens, kHidden, kVocab);
@@ -470,22 +548,14 @@ int main(int argc, char** argv) {
     }
     AdditiveShareZ64Plain cur(std::move(rows));
 
-    // ---- 精度带预缩放：embedding 后 1 位（l0 ln_fused1 的 u1 var 实测
-    // 3.2~4.1 → ÷2 落 [0.02, 2.9]）----
-    {
-      auto ps = prescale(ctx, std::move(cur), 1);
-      if (ps.is_err()) {
-        return Result<std::vector<Share>>::err(ps.error());
-      }
-      cur = std::move(ps.value());
-    }
-
-    // ---- 每层：[预缩放] ln_fused1 → gelu → 截 6 位 → 截 2 位 → ln_fused2 ----
-    // l=1 的 ln_fused1 前预缩放在层间完成（l0 层输出截 2 位——头注账单）。
+    // ---- 每层：ln_fused1（内建预缩放 k1[l]）→ gelu → 截 6 位 →
+    //      ln_fused2（内建预缩放 k2[l]）----
+    // 预缩放已内建到后端阶段 2b（bind 参数 prescale_bits——头注预缩放节，
+    // 替换此前 5 处链级手动 trunc 配平）。
     for (std::uint32_t l = 0; l < kNumLayers; ++l) {
       // ln_fused1(x·W1, γ1, β1)。
       {
-        sharea::ops::LnFusedParams params{kTokens, kHidden, kHidden};
+        sharea::ops::LnFusedParams params{kTokens, kHidden, kHidden, ks1[l]};
         SecureLayerNormFused lnf(params, "ot");
         if (lnf.meta() == nullptr || lnf.offline(ctx).is_err()) {
           return Result<std::vector<Share>>::err(
@@ -552,18 +622,9 @@ int main(int argc, char** argv) {
         cur = std::move(t6.value());
       }
 
-      // 精度带预缩放 2 位（ln_fused2 的 u2 var 实测 13.6~18.4 → ÷4 落带）。
+      // ln_fused2(x·W2, γ2, β2)（内建预缩放 k2[l]——后端阶段 2b）。
       {
-        auto ps = prescale(ctx, std::move(cur), 2);
-        if (ps.is_err()) {
-          return Result<std::vector<Share>>::err(ps.error());
-        }
-        cur = std::move(ps.value());
-      }
-
-      // ln_fused2(x·W2, γ2, β2)。
-      {
-        sharea::ops::LnFusedParams params{kTokens, kHidden, kHidden};
+        sharea::ops::LnFusedParams params{kTokens, kHidden, kHidden, ks2[l]};
         SecureLayerNormFused lnf(params, "ot");
         if (lnf.meta() == nullptr || lnf.offline(ctx).is_err()) {
           return Result<std::vector<Share>>::err(
@@ -599,15 +660,8 @@ int main(int argc, char** argv) {
         cur = std::move(ys.value());
       }
 
-      // 层间精度带预缩放（仅 l=0：层输出截 2 位喂 l1 ln_fused1——u1 var 实测
-      // 36.9~43.2 → ÷4 落带；l=1 后直达 final matmul 无需缩放）。
-      if (l == 0) {
-        auto ps = prescale(ctx, std::move(cur), 2);
-        if (ps.is_err()) {
-          return Result<std::vector<Share>>::err(ps.error());
-        }
-        cur = std::move(ps.value());
-      }
+      // l=1 后直达 final matmul（无层间手动预缩放——l1 ln_fused1 的预缩放
+      // 已内建为其 bind 参数 ks1[1]）。
     }
 
     // ---- final matmul x·W_out（raw scale 28 → 截 14 → logits scale 14）----

@@ -179,7 +179,13 @@ Status LayerNormOtBackend::bind(const void* params) {
     return Status::err(
         {SclErrorCode::kInvalidArgument, "layernorm-ot bind: n must be >= 2"});
   }
+  if (p->prescale_bits > 12) {
+    // k > 12：var 下限 0.02·4^-12 < 2.4e-8 低于定点可表示域——拒绝。
+    return Status::err({SclErrorCode::kInvalidArgument,
+                        "layernorm-ot bind: prescale_bits out of range"});
+  }
   m_n = p->n;
+  m_prescale = p->prescale_bits;
   return Status::ok();
 }
 
@@ -208,6 +214,13 @@ Status LayerNormOtBackend::offline(PartyCtx& ctx, MaterialPool& pool) {
   (void)pool.stock(sharea::share::trunc_material_type(m_scale), tscn);
   (void)pool.stock(sharea::share::trunc_material_type(2 * m_scale), ts2s1);
   (void)pool.stock(sharea::share::trunc_material_type(1), ts1);
+  // 预缩放物料键（k > 0 时新增 trunc(k, shape(n)) 消费——头注账单 prescale 行）。
+  if (m_prescale > 0) {
+    Shape tsp;
+    tsp.dims[0] = static_cast<std::uint32_t>(n);
+    tsp.ndim = 1;
+    (void)pool.stock(sharea::share::trunc_material_type(m_prescale), tsp);
+  }
   return Status::ok();
 }
 
@@ -242,6 +255,20 @@ Result<std::vector<Share>> LayerNormOtBackend::online(PartyCtx& ctx, const Input
         {SclErrorCode::kUnsupported, "layernorm-ot online: x must be kShare"});
   }
   SCL_TRYN2(auto x_share, args[0].share.as_z64_plain());
+
+  // ---- 阶段 P（Goldschmidt 精度带预缩放，公开参数 k = m_prescale）----
+  // x 份额先截 k 位（trunc_share 概率截断——headroom 域内精确的 floor 语义）：
+  // 截后环值读作 scale s = 原值·2^-k（等价预缩放 α = 2^-k），行 var 按 4^-k
+  // 落回精度带 [0.02, 2.9]；LN 对输入缩放不变 ⇒ 输出 y 实数值不变（头注
+  // "Goldschmidt 精度域声明"的组合规则内建化）。k = 0 时零开销直通。
+  if (m_prescale > 0) {
+    AdditiveShareZ64Plain x_in(std::move(x_share));
+    auto ps = sharea::share::trunc_share(x_in, m_prescale, ctx.party(), ctx.pool());
+    if (ps.is_err()) {
+      return Result<std::vector<Share>>::err(ps.error());
+    }
+    x_share = std::move(ps.value());
+  }
 
   // γ/β：kShare（双方份额）或 kLocalPlain（server 明文——份额化视角
   // <γ>_server = γ、<γ>_client = 0；client 侧 kLocalPlain 显式拒绝）。

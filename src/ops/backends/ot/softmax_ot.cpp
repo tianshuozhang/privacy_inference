@@ -42,8 +42,13 @@ constexpr std::int64_t kSmExpCoefs[9] = {
     559241,   93207,    13315,    1664,
 };
 
-// Newton 初值 z0 = 2/(8·e^{−1} + 8·e^{0.8})（scale 26 量化；域推导见头注）。
-constexpr std::uint64_t kSmZ0 = 6469146;
+// Newton 初值分子常数（n 参数化——头注 z0(n) 推导）：
+//   z0(n) = 2/(n·e^{−1} + n·e^{0.8}) = kSmZ0Num / n
+//   kSmZ0Num = round(2·2^26/(e^{−1} + e^{0.8})) = 51753171（scale 26 量化）
+// bind 时按 m_n 运行时计算 z0 = round(kSmZ0Num/n)（n=8 得 6469146 = 旧
+// n=8 定标常数——数值口径完全兼容）。z0 是公开值（无 CT 约束；bind 分支
+// 仅依赖公开参数 n，SCL_CT_PUB 语义）。
+constexpr std::uint64_t kSmZ0Num = 51753171ull;
 
 // 输出重缩放截断量：e(scale 26)·r(scale 26) = scale 52 → 输出 scale 14（截 38）。
 // M3 复核修正：原 12 按"e·r scale 26"错算（e、r 各持 scale 26，积 scale 52；
@@ -128,6 +133,11 @@ Status SoftmaxOtBackend::bind(const void* params) {
     return Status::err({SclErrorCode::kInvalidArgument, "softmax-ot bind: zero n"});
   }
   m_n = *p;
+  // z0(n) = round(kSmZ0Num/n)（bind 时已知 n——n 域推导见头注；n ≥ 1 时
+  // z0 ≤ 0.77·2^26、d_hi·z0 ≤ 1.72 < 2 域边界不变，n 无上限约束。
+  // round（非 floor/ceil）：n=8 得 6469146 = 旧 n=8 定标常数——数值口径
+  // 完全兼容，既有 n=8 回归零漂移）。
+  m_z0 = (kSmZ0Num + m_n / 2) / m_n;
   return Status::ok();
 }
 
@@ -238,11 +248,11 @@ Result<std::vector<Share>> SoftmaxOtBackend::online(PartyCtx& ctx, const InputAr
 
   // ---- 阶段 C：Newton 4 轮（r ← r·(2 − d·r)；每轮 2 次 Beaver + 2 次 trunc 26）----
   {
-    // r 初值 z0（scale 26 公开常数——本地公开常数，free；
-    // 公开常数份额化只由 P0 承担——同型修复）。
+    // r 初值 z0(n)（scale 26 公开常数——bind 时按 n 参数化计算，本地公开
+    // 常数，free；公开常数份额化只由 P0 承担——同型修复）。
     SecretVec r(ne);
     for (std::size_t i = 0; i < ne; ++i) {
-      r[i] = is_p0 ? kSmZ0 : 0ull;
+      r[i] = is_p0 ? m_z0 : 0ull;
     }
     const std::uint64_t k_two26 = std::uint64_t(2) << kSmScaleH;  // 2·2^26（环表示）
     for (int round = 0; round < kSmNewtonRounds; ++round) {

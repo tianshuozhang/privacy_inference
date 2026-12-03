@@ -6,7 +6,8 @@
 
 namespace sharea::ops {
 
-SecureLayerNorm::SecureLayerNorm(std::uint32_t n, const char* backend_name) noexcept
+SecureLayerNorm::SecureLayerNorm(std::uint32_t n, const char* backend_name,
+                                 std::uint32_t prescale_bits) noexcept
     : m_n(n) {
   const BackendMeta* meta = sharea::lookup("layernorm", backend_name);
   if (meta == nullptr) {
@@ -18,7 +19,7 @@ SecureLayerNorm::SecureLayerNorm(std::uint32_t n, const char* backend_name) noex
   }
   IBackendKernel* kernel = mk.value();
   m_kernel.reset(kernel);
-  LayerNormParams params{n};
+  LayerNormParams params{n, prescale_bits};
   Status s = kernel->bind(&params);
   if (s.is_err()) {
     m_kernel.reset();

@@ -4,8 +4,8 @@
 //
 // 覆盖算子（M3-6.4-1/2/3 已交付，全部 "ot" 后端）：
 //   gelu      n=768（hidden 维）
-//   softmax   n=768（任务书形状）+ n=8（softmax_ot.h 头注 Newton 收敛域——
-//             z0 按 n=8 定标；n=768 超域实测如实记录，域内口径以 n=8 为准）
+//   softmax   n=768（任务书形状——z0(n) 已按 bind 的 n 参数化定标，n=768 域内
+//             达标收敛）+ n=8（旧定标口径回归行）
 //   layernorm n=768
 //   embedding rows=1000 x cols=768（词表规模）
 //   ln_fused  M=8,K=768,N=768（matmul->LN 融合，BLB 路线；W 幅值经
@@ -897,9 +897,8 @@ int main(int argc, char** argv) {
     records.push_back(std::move(rec));
   }
 
-  // softmax 域内补充记录：n=8（softmax_ot.h 头注 Newton 收敛域——z0 按
-  // n=8 定标；n=768 的 d=Σe 超出收敛区间，上条记录的精度字段如实记录
-  // 超域实测值；头注明示"其他 n 值需重定 z0"（M3+ A2B 归一化 z0 路线）。
+  // softmax 补充记录：n=8（z0(n) 参数化后两 n 值均为域内口径——n=768 行
+  // 为任务书形状，n=8 行为旧定标口径回归对照）。
   {
     sharea::bench::BenchRecord rec;
     std::fprintf(stderr, "bench_transformer: softmax n=8 (declared domain) ...\n");

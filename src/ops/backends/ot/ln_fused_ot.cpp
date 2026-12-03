@@ -337,9 +337,15 @@ Status LayerNormFusedOtBackend::bind(const void* params) {
     return Status::err(
         {SclErrorCode::kInvalidArgument, "lnfused-ot bind: N must be >= 2"});
   }
+  if (p->prescale_bits > 12) {
+    // k > 12：var 下限低于定点可表示域——同 layernorm-ot 拒绝口径。
+    return Status::err({SclErrorCode::kInvalidArgument,
+                        "lnfused-ot bind: prescale_bits out of range"});
+  }
   m_m = p->M;
   m_k = p->K;
   m_n = p->N;
+  m_prescale = p->prescale_bits;
   return Status::ok();
 }
 
@@ -367,6 +373,13 @@ Status LayerNormFusedOtBackend::offline(PartyCtx& ctx, MaterialPool& pool) {
   (void)pool.stock(sharea::share::trunc_material_type(m_scale), tscn);
   (void)pool.stock(sharea::share::trunc_material_type(2 * m_scale), ts2s1);
   (void)pool.stock(sharea::share::trunc_material_type(1), ts1);
+  // 预缩放物料键（k > 0 时新增 trunc(k, shape(n)) ×M 消费——头注账单 prescale 行）。
+  if (m_prescale > 0) {
+    Shape tsp;
+    tsp.dims[0] = static_cast<std::uint32_t>(n);
+    tsp.ndim = 1;
+    (void)pool.stock(sharea::share::trunc_material_type(m_prescale), tsp);
+  }
   return Status::ok();
 }
 
@@ -547,6 +560,20 @@ Result<std::vector<Share>> LayerNormFusedOtBackend::online(PartyCtx& ctx, const 
       return Result<std::vector<Share>>::err(u_tr.error());
     }
     AdditiveShareZ64Plain u_row_scaled(std::move(u_tr.value()));
+
+    // 阶段 2b（可选，Goldschmidt 精度带预缩放——bind 参数 prescale_bits = k > 0
+    // 时激活）：U 行份额再截 k 位（等价预缩放 α = 2^-k），行 var 按 4^-k 落回
+    // 精度带 [0.02, 2.9]；LN 缩放不变性 ⇒ 输出实数值不变（头注精度域声明的
+    // 预缩放规则内建化——替换 bert_base 等调用方的链级手动 trunc 配平）。
+    // k = 0 时零开销直通。分支于公开参数 m_prescale，SCL_CT_PUB。
+    if (m_prescale > 0) {
+      auto ps = sharea::share::trunc_share(u_row_scaled, m_prescale, ctx.party(),
+                                           ctx.pool());
+      if (ps.is_err()) {
+        return Result<std::vector<Share>>::err(ps.error());
+      }
+      u_row_scaled = std::move(ps.value());
+    }
 
     // LN 行协议（阶段 A-E；物料账单的"逐行 LN 段"部分）。
     auto y_row = layernorm_row(u_row_scaled.data(), gamma_this, beta_this, nn, s, ctx);
