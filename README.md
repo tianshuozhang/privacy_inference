@@ -190,6 +190,10 @@ inventory of constant-time obligations ([docs/ct-inventory.md](docs/ct-inventory
   discipline, wraparound labeling, secret-log bans
 - [docs/survey-2026-11.md](docs/survey-2026-11.md) — literature survey:
   CrypTFlow2 / Pika / Grotto / BumbleBee / BLB / SMASH technology routes
+- [docs/truncation-comparison.md](docs/truncation-comparison.md) — truncation
+  route decision record: probabilistic (128× less online traffic) vs
+  edBits deterministic (zero low-bits leakage), four-dimension comparison
+  + scenario-based selection guide
 - [benchmarks/SCHEMA.md](benchmarks/SCHEMA.md) — frozen micro-bench schema
 - [PROGRESS.md](PROGRESS.md) — live progress + honest debt ledger
 
