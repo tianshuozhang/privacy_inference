@@ -1,6 +1,6 @@
 // benchmarks/bench_transformer.cpp —— Transformer 算子微基准驱动
 // （development-plan.md §6.4-6、§4.3 kernel 级微基准；schema 见
-// benchmarks/SCHEMA.md v1.0 冻结）
+// benchmarks/SCHEMA.md v1.1——network 字段 lan/wan-shaped）
 //
 // 覆盖算子（M3-6.4-1/2/3 已交付，全部 "ot" 后端）：
 //   gelu      n=768（hidden 维）
@@ -870,7 +870,10 @@ int main(int argc, char** argv) {
   const char* host = (argc > 1) ? argv[1] : "unknown-host";
   // 输出格式（argv[2]）：json | csv | both（同 bench_matmul）。
   const char* fmt = (argc > 2) ? argv[2] : "both";
+  // 网络设定（argv[3]，SCHEMA.md v1.1）：lan | wan-shaped（同 bench_matmul）。
+  const char* network = (argc > 3) ? argv[3] : "lan";
   sharea::bench::set_host(host);
+  sharea::bench::set_network(network);
   const unsigned warmup = 1;
   const unsigned iterations = 5;
 

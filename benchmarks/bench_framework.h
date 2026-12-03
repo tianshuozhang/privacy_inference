@@ -2,9 +2,9 @@
 // §4.3 kernel 级微基准=库特色核心交付物；coding-standard.md §7.1 没有测量
 // 就没有优化）
 //
-// 输出 schema：benchmarks/SCHEMA.md（v1.0 冻结——字段定义、测量口径、
-// CSV/JSON 双格式）。本框架只产 SCHEMA.md 定义的字段（手写 JSON/CSV
-// 序列化，不引第三方依赖）。
+// 输出 schema：benchmarks/SCHEMA.md（v1.1——字段定义、测量口径、CSV/JSON
+// 双格式；v1.1 新增 network 字段，旧字段不动）。本框架只产 SCHEMA.md 定义
+// 的字段（手写 JSON/CSV 序列化，不引第三方依赖）。
 //
 // 测量口径（SCHEMA.md §4 冻结）：
 // - steady_clock 计时；预热 ≥1 次后 iterations 次取中位数；
@@ -12,7 +12,9 @@
 //   调用时延、e2e = 合计；
 // - 通信量：跑前记录 IChannel 计数器基线，跑后取差，双方合计
 //   （唯一来源 = IChannel 计数器，主文档 §5.5——kernel 不得自行统计）；
-// - dealer 物料生成不计入（M1 dealer 式；M2 IKNP 交互式生成时计入）。
+// - dealer 物料生成不计入（M1 dealer 式；M2 IKNP 交互式生成时计入）；
+// - network 字段（v1.1）：set_network 标注（lan 默认 / wan-shaped 需
+//   tc/netem qdisc 真实生效——netem 不可用时驱动如实标 lan）。
 //
 // 本目录（benchmarks/）不是 src/ 库代码：check-threads（std::thread）/
 // check-stdout（printf 输出）只扫 src/crypto|share|ops；基准驱动是终端
@@ -34,6 +36,7 @@ namespace sharea::bench {
 struct BenchRecord {
   std::string op;
   std::string backend;
+  std::string network = "lan";  // 网络设定（SCHEMA.md v1.1）："lan"/"wan-shaped"
   std::string shape_str;     // 紧凑形状串（SCHEMA.md §3："512x1024x512"/"n=1000"）
   std::uint32_t iterations = 0;
   std::uint64_t e2e_ns = 0;      // 中位数（offline+online）
@@ -75,6 +78,12 @@ inline std::uint64_t ns_since(const SteadyClock::time_point& t0) {
 // <unistd.h> gethostname——Windows 构建同样可用）；未设时 "unknown-host"。
 void set_host(const char* host);
 const char* host_string();
+
+// 网络设定标注（SCHEMA.md v1.1 network 字段）：驱动 main 按运行环境标注。
+// 值域约束（SCHEMA.md §4-5）："lan"（默认）/ "wan-shaped"（要求 tc/netem
+// qdisc 在运行期间真实生效——netem 不可用时驱动不得标 wan-shaped，如实 lan）。
+void set_network(const char* network);
+const char* network_string();
 
 // 编译器串由编译期宏拼（__VERSION__ / _MSC_VER——不引编译器探测库）。
 std::string bench_environment_json(const char* kind);

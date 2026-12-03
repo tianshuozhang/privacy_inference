@@ -1,7 +1,8 @@
 // benchmarks/bench_pika_comparison.cpp —— Pika/Cheetah 口径对比微基准
 // （development-plan.md §6.3-8 "ResNet/VGG 全量微基准 + Pika/Cheetah 口径对比表
 // LAN/WAN"、§3.1 "Pika (USENIX'23) ResNet-50 LAN ~1s 级 M2 同数量级"、§4.2
-// LAN 5Gbps/0.02ms loopback+netem、WAN 400Mbps/40ms；schema 见 SCHEMA.md v1.0）
+// LAN 5Gbps/0.02ms loopback+netem、WAN 400Mbps/40ms；schema 见 SCHEMA.md v1.1
+// ——network 字段 lan/wan-shaped）
 //
 // ============ 对比口径设计 ============
 // Pika 论文（USENIX Security'23，"Pika: Secure and Efficient Arithmetic using
@@ -34,11 +35,12 @@
 // 若 tc/netem 不可用。
 //
 // ============ WAN 模拟 ============
-// WAN 塑形：`tc qdisc add dev lo root netem delay 40ms rate 400mbit`（§4.2）。
-// 若 tc 不可用（NCS 无 root 或 tc 未装），WAN 数字标注 "loopback-unshaped"
-// （如实声明——SCHEMA.md §4-5 "M1 = SimChannel 本地模式"的延伸）。
+// WAN 塑形：tools/run-bench-wan.sh 外层挂 `tc qdisc add dev lo root netem
+// delay 40ms rate 400mbit`（§4.2）后调本驱动 network=wan；驱动启动时查询
+// lo qdisc——netem 真实生效才标 network=wan-shaped（SCHEMA.md v1.1 §4-5），
+// 否则如实标 lan（未塑形；v1.0 的 "loopback-unshaped" 口径收进 network 字段）。
 //
-// 输出：JSON（schema scl-bench/1.0）+ CSV，含 pika_reference 字段（对比表）。
+// 输出：JSON（schema scl-bench/1.1）+ CSV，含 pika_reference 字段（对比表）。
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -214,8 +216,9 @@ bool bench_matmul_shape(const std::string& backend, std::uint32_t m,
   }
   rec->op = "matmul";
   rec->backend = backend;
-  rec->shape_str = std::string(network_label) + ":" + std::to_string(m) + "x" +
-                   std::to_string(k) + "x" + std::to_string(n);
+  rec->network = network_label;  // SCHEMA.md v1.1 network 字段（lan/wan-shaped）
+  rec->shape_str = std::to_string(m) + "x" + std::to_string(k) + "x" +
+                   std::to_string(n);
   rec->iterations = iterations;
   rec->e2e_ns = sharea::bench::median_of(e2e_ns);
   rec->online_ns = sharea::bench::median_of(online_ns);
@@ -303,7 +306,8 @@ bool bench_relu_shape(const std::string& backend, std::size_t ne,
   }
   rec->op = "relu";
   rec->backend = backend;
-  rec->shape_str = std::string(network_label) + ":n=" + std::to_string(ne);
+  rec->network = network_label;  // SCHEMA.md v1.1 network 字段（lan/wan-shaped）
+  rec->shape_str = "n=" + std::to_string(ne);
   rec->iterations = iterations;
   rec->e2e_ns = sharea::bench::median_of(e2e_ns);
   rec->online_ns = sharea::bench::median_of(online_ns);
@@ -350,30 +354,26 @@ const PikaRef kPikaRefs[] = {
 //    pika_reference 字段；版本不动——对比表在报告层呈现）。
 void print_comparison_table(const std::vector<sharea::bench::BenchRecord>& ours) {
   std::fprintf(stderr, "\n==== Pika/Cheetah 口径对比表 ====\n");
-  std::fprintf(stderr, "%-8s %-12s %-20s %-15s %-15s %-15s %-15s\n",
-               "op", "backend", "shape", "our_lan_ns", "our_online_ns",
+  std::fprintf(stderr, "%-8s %-12s %-11s %-20s %-15s %-15s %-15s %-15s\n",
+               "op", "backend", "network", "shape", "our_lan_ns", "our_online_ns",
                "pika_lan_ns", "pika_wan_ns");
   std::fprintf(stderr, "%s\n",
                "----------------------------------------------------------------"
                "------------------------------------");
   for (const auto& r : ours) {
-    // 从 shape_str 提取纯 shape（去 network_label 前缀）
-    std::string pure_shape = r.shape_str;
-    auto colon = pure_shape.find(':');
-    if (colon != std::string::npos) pure_shape = pure_shape.substr(colon + 1);
-
-    // 查 Pika 参考
+    // 查 Pika 参考（shape_str 即纯 shape——v1.1 起 network 独立字段）
     std::uint64_t pika_lan = 0, pika_wan = 0;
     for (const auto& ref : kPikaRefs) {
       if (std::string(ref.op) == r.op &&
-          std::string(ref.shape) == pure_shape) {
+          std::string(ref.shape) == r.shape_str) {
         pika_lan = ref.lan_ns;
         pika_wan = ref.wan_ns;
         break;
       }
     }
-    std::fprintf(stderr, "%-8s %-12s %-20s %-15llu %-15llu %-15llu %-15llu\n",
-                 r.op.c_str(), r.backend.c_str(), pure_shape.c_str(),
+    std::fprintf(stderr, "%-8s %-12s %-11s %-20s %-15llu %-15llu %-15llu %-15llu\n",
+                 r.op.c_str(), r.backend.c_str(), r.network.c_str(),
+                 r.shape_str.c_str(),
                  static_cast<unsigned long long>(r.e2e_ns),
                  static_cast<unsigned long long>(r.online_ns),
                  static_cast<unsigned long long>(pika_lan),
@@ -385,7 +385,8 @@ void print_comparison_table(const std::vector<sharea::bench::BenchRecord>& ours)
                "（近似值，论文原文为准）\n");
   std::fprintf(stderr,
                "我们的数字：NCS loopback（LAN 口径——5Gbps/0.02ms 等效）；"
-               "WAN 数字标注 'loopback-unshaped'\n");
+               "network=wan-shaped = tc/netem 塑形（400Mbps/40ms，"
+               "tools/run-bench-wan.sh）——netem 不可用时如实标 lan\n");
   std::fprintf(stderr,
                "性能差距预期：M2 的 FSS DCF 参考实现（逐 key GGM 64 层）"
                "n=10^6 量级数百秒 vs Pika 毫秒级——6.3-9 DCF 优化债\n");
@@ -407,23 +408,30 @@ int main(int argc, char** argv) {
   const unsigned warmup = 1;
   const unsigned iterations = 3;  // 减少 iter（Pika 对比表侧重覆盖面非统计精度）
 
-  // 检测 tc/netem 可用性（WAN 塑形）
+  // 检测 tc/netem 可用性（WAN 塑形）。
+  // SCHEMA.md v1.1 §4-5：wan-shaped 要求 qdisc **真实生效**——本驱动不挂
+  // qdisc（塑形由 tools/run-bench-wan.sh 外层挂接后调本驱动 network=wan-shaped）；
+  // 此处检测 lo 上是否有 netem qdisc 在跑（外层脚本已挂），无则如实标 lan
+  // （v1.0 的 "loopback-unshaped" 口径收进 network 字段）。
   bool wan_shaped = false;
   if (std::string(network) == "wan" || std::string(network) == "both") {
-    // 尝试检测 tc（不修改系统——只查询；若不可用标注 unshaped）
-    int tc_ret = std::system("tc qdisc show dev lo 2>/dev/null > /dev/null");
+    // 查询 lo qdisc：netem 已挂（外层脚本）才标 wan-shaped。
+    int tc_ret = std::system(
+        "tc qdisc show dev lo 2>/dev/null | grep -q netem");
     if (tc_ret == 0) {
-      wan_shaped = true;  // tc 存在（实际塑形需 root + 手动 tc qdisc add）
-      std::fprintf(stderr, "bench_pika: tc available (WAN shapes possible)\n");
+      wan_shaped = true;
+      std::fprintf(stderr, "bench_pika: netem qdisc active on lo "
+                           "(network=wan-shaped)\n");
     } else {
       std::fprintf(stderr,
-                   "bench_pika: tc not available — WAN numbers labeled "
-                   "'loopback-unshaped'\n");
+                   "bench_pika: netem qdisc NOT active on lo — network labeled "
+                   "'lan' (unshaped; use tools/run-bench-wan.sh to shape)\n");
     }
   }
 
   std::vector<sharea::bench::BenchRecord> records;
-  const char* net_label = wan_shaped ? "wan" : "lan";
+  const char* net_label = wan_shaped ? "wan-shaped" : "lan";
+  sharea::bench::set_network(net_label);
 
   // ---- matmul：ot + he 后端 × 3 shapes（ResNet-50 per-layer 口径，缩小）----
   // 完整 ResNet-50 shape（256x256x256, 512x1024x512）的 ot Beaver triple 生成

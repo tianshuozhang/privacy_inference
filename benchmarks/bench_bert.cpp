@@ -1,5 +1,6 @@
 // benchmarks/bench_bert.cpp —— BERT 端到端基准驱动（development-plan.md
-// §6.4-6、§4.1 BERT-base 对齐、§4.3；schema 见 benchmarks/SCHEMA.md v1.0 冻结）
+// §6.4-6、§4.1 BERT-base 对齐、§4.3；schema 见 benchmarks/SCHEMA.md v1.1
+// ——network 字段 lan/wan-shaped）
 //
 // 合成 BERT-mini（kind="e2e"；自包含——权重 C++ 固定种子生成，不依赖外部
 // 数据文件）：
@@ -786,7 +787,10 @@ bool bench_bert(unsigned warmup, unsigned iterations, sharea::bench::BenchRecord
 int main(int argc, char** argv) {
   const char* host = (argc > 1) ? argv[1] : "unknown-host";
   const char* fmt = (argc > 2) ? argv[2] : "both";
+  // 网络设定（argv[3]，SCHEMA.md v1.1）：lan | wan-shaped（同 bench_matmul）。
+  const char* network = (argc > 3) ? argv[3] : "lan";
   sharea::bench::set_host(host);
+  sharea::bench::set_network(network);
   const unsigned warmup = 1;
   const unsigned iterations = 5;
 

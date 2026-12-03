@@ -1,8 +1,8 @@
 // benchmarks/bench_framework.cpp —— 微基准驱动框架实现（development-plan.md
-// §6.1-8；schema 见 benchmarks/SCHEMA.md v1.0 冻结）
+// §6.1-8；schema 见 benchmarks/SCHEMA.md v1.1——v1.1 新增 network 字段）
 //
 // 手写 JSON/CSV 序列化（不引第三方依赖）：字段集合与 SCHEMA.md §2/§3 严格
-// 一致；输出只含公开元数据（shape/时延/字节数/精度，coding-standard §4.8）。
+// 一致；输出只含公开元数据（shape/时延/字节数/精度/网络设定，coding-standard §4.8）。
 #include "bench_framework.h"
 
 #include <algorithm>
@@ -88,6 +88,10 @@ namespace {
 // host 标注（set_host 可设；默认 "unknown-host"——跨平台不依赖 gethostname）。
 std::string g_host = "unknown-host";
 
+// network 标注（set_network 可设；默认 "lan"——SCHEMA.md v1.1 §4-5：
+// wan-shaped 要求 tc/netem qdisc 真实生效，netem 不可用时驱动如实标 lan）。
+std::string g_network = "lan";
+
 }  // namespace
 
 void set_host(const char* host) {
@@ -95,6 +99,19 @@ void set_host(const char* host) {
 }
 
 const char* host_string() { return g_host.c_str(); }
+
+void set_network(const char* network) {
+  // 值域约束（SCHEMA.md v1.1）：仅 "lan"/"wan-shaped"；非法值回落 "lan"
+  // （标签语义驱动 wan 塑形脚本，非法标签比错误标签更可发现）。
+  if (network != nullptr &&
+      (std::string(network) == "lan" || std::string(network) == "wan-shaped")) {
+    g_network = network;
+  } else {
+    g_network = "lan";
+  }
+}
+
+const char* network_string() { return g_network.c_str(); }
 
 const char* security_level_str(SecurityLevel level) {
   switch (level) {
@@ -133,7 +150,7 @@ ChannelCounters channel_delta(IChannel& ch0, IChannel& ch1,
 
 std::string bench_environment_json(const char* kind) {
   std::string s = "{\n";
-  s += "  \"schema\": \"scl-bench/1.0\",\n";
+  s += "  \"schema\": \"scl-bench/1.1\",\n";
   s += "  \"kind\": \"";
   s += json_escape(kind);
   s += "\",\n";
@@ -165,6 +182,7 @@ std::string record_json(const BenchRecord& r) {
   std::string s = "    {\n";
   s += "      \"op\": \"" + json_escape(r.op) + "\",\n";
   s += "      \"backend\": \"" + json_escape(r.backend) + "\",\n";
+  s += "      \"network\": \"" + json_escape(r.network) + "\",\n";
   s += "      \"shape\": \"" + json_escape(r.shape_str) + "\",\n";
   s += "      \"iterations\": " + u64(r.iterations) + ",\n";
   s += "      \"latency\": {\"e2e_ns\": " + u64(r.e2e_ns) +
@@ -201,17 +219,17 @@ std::string results_json(const char* kind, const std::vector<BenchRecord>& recor
 
 std::string results_csv(const std::vector<BenchRecord>& records) {
   std::string s =
-      "op,backend,shape,iterations,e2e_ns,online_ns,offline_ns,"
+      "op,backend,network,shape,iterations,e2e_ns,online_ns,offline_ns,"
       "online_bytes,offline_bytes,security_level,accuracy_kind,max_abs_err,"
       "match_rate\n";
   for (const auto& r : records) {
     char rate[32];
     std::snprintf(rate, sizeof(rate), "%.6f", r.match_rate);
-    s += r.op + "," + r.backend + "," + r.shape_str + "," + u64(r.iterations) +
-         "," + u64(r.e2e_ns) + "," + u64(r.online_ns) + "," + u64(r.offline_ns) +
-         "," + u64(r.online_bytes) + "," + u64(r.offline_bytes) + "," +
-         r.security_level + "," + r.accuracy_kind + "," + u64(r.max_abs_err) +
-         "," + rate + "\n";
+    s += r.op + "," + r.backend + "," + r.network + "," + r.shape_str + "," +
+         u64(r.iterations) + "," + u64(r.e2e_ns) + "," + u64(r.online_ns) +
+         "," + u64(r.offline_ns) + "," + u64(r.online_bytes) + "," +
+         u64(r.offline_bytes) + "," + r.security_level + "," + r.accuracy_kind +
+         "," + u64(r.max_abs_err) + "," + rate + "\n";
   }
   return s;
 }

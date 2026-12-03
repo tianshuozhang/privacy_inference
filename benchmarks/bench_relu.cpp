@@ -1,5 +1,6 @@
 // benchmarks/bench_relu.cpp —— ReLU("fss") 微基准驱动（development-plan.md
-// §6.1-8、§4.3；schema 见 benchmarks/SCHEMA.md v1.0 冻结）
+// §6.1-8、§4.3；schema 见 benchmarks/SCHEMA.md v1.1——network 字段
+// lan/wan-shaped）
 //
 // 代表性规模（任务书）：10^3 / 10^4 / 10^5 / 10^6 元素。
 // 模式：SimChannel 本地（loopback LAN 语义）；离线/在线分开计时。
@@ -173,7 +174,10 @@ int main(int argc, char** argv) {
   const char* host = (argc > 1) ? argv[1] : "unknown-host";
   // 输出格式（argv[2]）：json | csv | both（同 bench_matmul）。
   const char* fmt = (argc > 2) ? argv[2] : "both";
+  // 网络设定（argv[3]，SCHEMA.md v1.1）：lan | wan-shaped（同 bench_matmul）。
+  const char* network = (argc > 3) ? argv[3] : "lan";
   sharea::bench::set_host(host);
+  sharea::bench::set_network(network);
 
   // 迭代策略（如实入记录 iterations 字段）：小规模 5 次；10^5/10^6 的 dealer
   // 物料生成（每元素 2 份 DCF key，M1 参考实现逐 key GGM 64 层）成本高——

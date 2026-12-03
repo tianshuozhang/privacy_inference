@@ -1,5 +1,6 @@
 // benchmarks/bench_matmul.cpp —— MatMul 微基准驱动（development-plan.md
-// §6.1-8、§6.3-3 HE 后端、§4.3；schema 见 benchmarks/SCHEMA.md v1.0 冻结）
+// §6.1-8、§6.3-3 HE 后端、§4.3；schema 见 benchmarks/SCHEMA.md v1.1
+// ——network 字段 lan/wan-shaped）
 //
 // 代表性形状（任务书）：64×64×64、128×128×128、512×1024×512。
 // 后端：经注册表 list_backends("matmul") 自动遍历（M2-6.3-3：ot + he）。
@@ -252,7 +253,12 @@ int main(int argc, char** argv) {
   // 输出格式（argv[2]）：json | csv | both（默认 both——单流双段；分开落盘时
   // 用 json/csv 各跑一次或流分割）。
   const char* fmt = (argc > 2) ? argv[2] : "both";
+  // 网络设定（argv[3]，SCHEMA.md v1.1）：lan | wan-shaped（默认 lan；wan-shaped
+  // 要求 tc/netem qdisc 已由 tools/run-bench-wan.sh 外层挂接——本驱动不挂 qdisc，
+  // 调用方如实标注）。
+  const char* network = (argc > 3) ? argv[3] : "lan";
   sharea::bench::set_host(host);
+  sharea::bench::set_network(network);
   const unsigned warmup = 1;
   const unsigned iterations = 5;
 
