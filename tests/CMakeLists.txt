@@ -294,3 +294,18 @@ target_include_directories(triple_ot_test PRIVATE ${CMAKE_SOURCE_DIR}/tests)
 target_compile_features(triple_ot_test PRIVATE cxx_std_20)
 
 add_test(NAME triple_ot_test COMMAND triple_ot_test)
+
+# ct/dudect：A 档批 1 任务 1 —— dudect 简化版时延抽样 CT 实测
+# （docs/ct-inventory.md 的"ct-grind 用例"栏落地：CT 声明从"标注+审查"
+# 升级为"工具实证"；NCS valgrind 3.16 无 ctgrind 插件——降级路线见
+# tests/ct/dudect_test.cc 头注）。覆盖：dcf_eval/dcf_eval_words/dcf16_eval/
+# Prg::fill/IKNP 掩码路径（经公共入口全链）——两输入类同轮交错采集 +
+# Welch t（阈值 |t|<4.5）。SUSPECT（非 PASS）退出码 1：失败语义是真发现
+# 报告（不许改弱来"通过"——重跑区分确定性违规与瞬态噪声）。
+# 样本数编译期可调（CI 快速档：-DSCL_DUDECT_SAMPLES=300 量级权衡后定）。
+# 运行时长参考（NCS，1500 样本/类）：约 10 分钟（IKNP 全链占大头）。
+add_executable(dudect_test ct/dudect_test.cc)
+target_link_libraries(dudect_test PRIVATE scl_fss scl_ot scl_prg)
+target_compile_features(dudect_test PRIVATE cxx_std_20)
+
+add_test(NAME dudect_test COMMAND dudect_test)

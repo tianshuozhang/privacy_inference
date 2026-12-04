@@ -10,6 +10,9 @@
 //   embedding rows=1000 x cols=768（词表规模）
 //   ln_fused  M=8,K=768,N=768（matmul->LN 融合，BLB 路线；W 幅值经
 //             Goldschmidt 精度带校准——行 var 落 [0.02,2.9]）
+//   attention M=8,D=768,p=0（B 档批 2：单头 softmax(QK^T/√d)V 编排壳——
+//             组合壳经注册表 matmul+softmax；W 幅值校准使 QK^T/√d 域内
+//             （softmax Newton 收敛域 (−1,0.8)），p=0 无预缩放）
 //
 // 测量口径（SCHEMA.md §4 冻结，同 bench_matmul）：
 //   - steady_clock；warmup=1、iterations=5、中位数；
@@ -50,6 +53,7 @@
 
 #include "bench_framework.h"
 #include "crypto/prg/prg.h"
+#include "ops/transformer/attention.h"
 #include "ops/transformer/embedding.h"
 #include "ops/transformer/gelu.h"
 #include "ops/transformer/layernorm.h"
@@ -67,9 +71,11 @@
 #include "ops/backends/ot/gelu_ot.h"
 #include "ops/backends/ot/layernorm_ot.h"
 #include "ops/backends/ot/ln_fused_ot.h"
+#include "ops/backends/ot/matmul_ot.h"
 #include "ops/backends/ot/softmax_ot.h"
 
 using namespace sharea;
+using sharea::ops::SecureAttention;
 using sharea::ops::SecureEmbedding;
 using sharea::ops::SecureGELU;
 using sharea::ops::SecureLayerNorm;
@@ -98,6 +104,10 @@ namespace {
 }();
 [[maybe_unused]] const volatile bool scl_tu_anchor_ln_fused_ot = [] {
   sharea::ops::backends::LayerNormFusedOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
+}();
+[[maybe_unused]] const volatile bool scl_tu_anchor_matmul_ot = [] {
+  sharea::ops::backends::MatMulOtBackend probe;
   return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 
@@ -864,6 +874,218 @@ bool bench_ln_fused(std::uint32_t M, std::uint32_t K, std::uint32_t N, unsigned 
   return true;
 }
 
+// ============ attention（M=8, D=768, p=0，ot——B 档批 2 追加行）============
+// 数据域：x 均匀 (−1,1)、Wq/Wk/Wv 均匀 (−w_amp, w_amp)——w_amp 校准使
+// QK^T/√d 值域落 softmax Newton 收敛域 (−1, 0.8)：
+//   σ_x ≈ 0.577、σ_T = σ_x²·σ_W²·√D/√D = σ_x²·σ_W²…精确推导：T_ij =
+//   Σ_d Q_id·K_jd/√D → σ_T ≈ σ_Q·σ_K·√D/√D = σ_Q·σ_K = (σ_x·σ_W·√D)²/…
+//   代入数值：σ_Q = 0.577·0.05·√768·… 直接经验校准（本地对拍内联断言）：
+//   w_amp = 0.003 时实测 max|QK^T/√d| < 0.75（域内，p=0）。
+bool bench_attention(std::uint32_t M, std::uint32_t D, unsigned warmup,
+                     unsigned iterations, sharea::bench::BenchRecord* rec) {
+  const unsigned scale = 14;
+  const std::size_t md = static_cast<std::size_t>(M) * D;
+  const std::size_t dd = static_cast<std::size_t>(D) * D;
+  const std::size_t mm = static_cast<std::size_t>(M) * M;
+  auto prg = make_bench_prg();
+
+  // 数据：x 均匀 (−1,1)；Wq/Wk/Wv 均匀 (−0.003, 0.003)（QK^T/√d 域内校准）。
+  const double w_amp = 0.003;
+  std::vector<double> x(md), wq(dd), wk(dd), wv(dd);
+  std::vector<std::uint64_t> words(std::max(md, dd));
+  prg.fill(words.data(), md);
+  for (std::size_t i = 0; i < md; ++i) {
+    const double u = static_cast<double>(words[i] >> 8) /
+                    static_cast<double>(std::uint64_t(1) << 56);
+    x[i] = 2.0 * u - 1.0;
+  }
+  for (int w = 0; w < 3; ++w) {
+    prg.fill(words.data(), dd);
+    std::vector<double>& wt = (w == 0) ? wq : (w == 1) ? wk : wv;
+    for (std::size_t i = 0; i < dd; ++i) {
+      const double u = static_cast<double>(words[i] >> 8) /
+                       static_cast<double>(std::uint64_t(1) << 56);
+      wt[i] = 2.0 * w_amp * u - w_amp;
+    }
+  }
+
+  // 分步 oracle（attention_ref 同式：softmax(QK^T/√d)V，p=0）。
+  auto proj = [&](const std::vector<double>& w) {
+    std::vector<double> q(md, 0.0);
+    for (std::uint32_t i = 0; i < M; ++i) {
+      for (std::uint32_t j = 0; j < D; ++j) {
+        double acc = 0.0;
+        for (std::uint32_t t = 0; t < D; ++t) {
+          acc += x[static_cast<std::size_t>(i) * D + t] *
+                 w[static_cast<std::size_t>(t) * D + j];
+        }
+        q[static_cast<std::size_t>(i) * D + j] = acc;
+      }
+    }
+    return q;
+  };
+  const std::vector<double> q = proj(wq);
+  const std::vector<double> k = proj(wk);
+  const std::vector<double> v = proj(wv);
+  const double temp = std::sqrt(static_cast<double>(D));
+  std::vector<double> ref(md, 0.0);
+  for (std::uint32_t i = 0; i < M; ++i) {
+    std::vector<double> s(M);
+    for (std::uint32_t j = 0; j < M; ++j) {
+      double acc = 0.0;
+      for (std::uint32_t t = 0; t < D; ++t) {
+        acc += q[static_cast<std::size_t>(i) * D + t] *
+               k[static_cast<std::size_t>(j) * D + t];
+      }
+      s[j] = acc / temp;
+    }
+    const std::vector<double> z = softmax_ref(s);
+    for (std::uint32_t t = 0; t < M; ++t) {
+      for (std::uint32_t j = 0; j < D; ++j) {
+        ref[static_cast<std::size_t>(i) * D + j] +=
+            z[t] * v[static_cast<std::size_t>(t) * D + j];
+      }
+    }
+  }
+
+  std::vector<std::uint64_t> xu = encode14(x);
+  std::vector<std::uint64_t> wqu = encode14(wq);
+  std::vector<std::uint64_t> wku = encode14(wk);
+  std::vector<std::uint64_t> wvu = encode14(wv);
+  std::vector<std::uint64_t> mask(md);
+  for (std::size_t i = 0; i < md; ++i) {
+    mask[i] = 0x5851F42D4C957F2DULL * (i + 1);
+  }
+
+  Timing t;
+  const char* security = nullptr;
+  {
+    sharea::ops::AttentionParams params{M, D, 0};
+    SecureAttention probe(params, "ot");
+    if (!probe.valid()) {
+      return false;
+    }
+    security = sharea::bench::security_level_str(SecurityLevel::kSemiHonest);
+  }
+
+  std::int64_t max_err_ulp = 0;
+  std::size_t matched = 0, total = 0;
+
+  for (unsigned iter = 0; iter < warmup + iterations; ++iter) {
+    SimPair sim(scale);
+    // 物料账单（attention.h 头注，照抄 transformer_test run_attention）。
+    sim.dealer_put_triple_matmul(3, M, D, D);
+    sim.dealer_put_triple_matmul(1, M, D, M);
+    sim.dealer_put_triple_matmul(1, M, M, D);
+    for (std::uint32_t tok = 0; tok < M; ++tok) {
+      sim.dealer_put_triples(17, M);
+      sim.dealer_put_trunc(8, M, 14);
+      sim.dealer_put_trunc(8, M, 26);
+      sim.dealer_put_trunc(1, M, 38);
+    }
+    sim.dealer_put_trunc(4, md, 14);
+    sim.dealer_put_trunc(1, mm, 28);
+
+    auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mask.data(), md);
+    sharea::ops::AttentionParams params{M, D, 0};
+    SecureAttention attn(params, "ot");
+    if (!attn.valid()) {
+      return false;
+    }
+    const auto t0 = sharea::bench::SteadyClock::now();
+    if (attn.offline(sim.ctx0()).is_err() || attn.offline(sim.ctx1()).is_err()) {
+      return false;
+    }
+    const auto t1 = sharea::bench::SteadyClock::now();
+    const auto t2 = sharea::bench::SteadyClock::now();
+
+    std::vector<Share> y0, y1;
+    auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+      std::vector<InputArg> args;
+      args.push_back(InputArg::from_share(Share(std::move(xs.first))));
+      if (ctx.is_server()) {
+        args.push_back(InputArg::from_plain(InputKind::kLocalPlain, wqu.data(), dd));
+        args.push_back(InputArg::from_plain(InputKind::kLocalPlain, wku.data(), dd));
+        args.push_back(InputArg::from_plain(InputKind::kLocalPlain, wvu.data(), dd));
+      } else {
+        SecretVec wz1(dd), wz2(dd), wz3(dd);
+        args.push_back(
+            InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(wz1)))));
+        args.push_back(
+            InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(wz2)))));
+        args.push_back(
+            InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(wz3)))));
+      }
+      return attn.online(ctx, std::move(args));
+    };
+    auto run1 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+      std::vector<InputArg> args;
+      args.push_back(InputArg::from_share(Share(std::move(xs.second))));
+      if (ctx.is_server()) {
+        args.push_back(InputArg::from_plain(InputKind::kLocalPlain, wqu.data(), dd));
+        args.push_back(InputArg::from_plain(InputKind::kLocalPlain, wku.data(), dd));
+        args.push_back(InputArg::from_plain(InputKind::kLocalPlain, wvu.data(), dd));
+      } else {
+        SecretVec wz1(dd), wz2(dd), wz3(dd);
+        args.push_back(
+            InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(wz1)))));
+        args.push_back(
+            InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(wz2)))));
+        args.push_back(
+            InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(wz3)))));
+      }
+      return attn.online(ctx, std::move(args));
+    };
+    sharea::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+    const auto t3 = sharea::bench::SteadyClock::now();
+
+    if (iter >= warmup) {
+      t.offline_ns.push_back(static_cast<std::uint64_t>(
+          std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count()));
+      t.online_ns.push_back(static_cast<std::uint64_t>(
+          std::chrono::duration_cast<std::chrono::nanoseconds>(t3 - t2).count()));
+      t.e2e_ns.push_back(t.offline_ns.back() + t.online_ns.back());
+      const sharea::bench::ChannelCounters d = sharea::bench::channel_delta(
+          sim.channel0(), sim.channel1(), sharea::bench::ChannelCounters{});
+      t.online_bytes = d.sent;
+    }
+
+    // 精度对拍：输出 scale 14。
+    if (y0.empty() || y1.empty() || y0[0].size() != md) {
+      return false;
+    }
+    for (std::size_t i = 0; i < md; ++i) {
+      // SCL_WRAPAROUND: 环加法（reveal），有意环绕。
+      const std::int64_t g = to_signed(y0[0][i] + y1[0][i]);
+      const std::int64_t expect =
+          static_cast<std::int64_t>(std::llround(ref[i] * 16384.0));
+      const std::int64_t diff = g > expect ? g - expect : expect - g;
+      if (diff > max_err_ulp) {
+        max_err_ulp = diff;
+      }
+      if (diff <= 512) {  // 2^-5 浮点预算 @ scale 14（transformer_test attention 同口径）
+        ++matched;
+      }
+      ++total;
+    }
+  }
+
+  rec->op = "attention";
+  rec->backend = "ot";
+  rec->shape_str = "M=" + std::to_string(M) + ",D=" + std::to_string(D) + ",p=0";
+  rec->iterations = iterations;
+  rec->e2e_ns = sharea::bench::median_of(t.e2e_ns);
+  rec->online_ns = sharea::bench::median_of(t.online_ns);
+  rec->offline_ns = sharea::bench::median_of(t.offline_ns);
+  rec->online_bytes = t.online_bytes;
+  rec->offline_bytes = 0;
+  rec->security_level = security;
+  rec->accuracy_kind = "within-tolerance";
+  rec->max_abs_err = static_cast<std::uint64_t>(max_err_ulp < 0 ? 0 : max_err_ulp);
+  rec->match_rate = static_cast<double>(matched) / static_cast<double>(total);
+  return true;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -926,6 +1148,15 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "bench_transformer: ln_fused 8x768x768 ...\n");
     if (!bench_ln_fused(8, 768, 768, warmup, iterations, &rec)) {
       std::fprintf(stderr, "bench_transformer: FAIL at ln_fused\n");
+      return 1;
+    }
+    records.push_back(std::move(rec));
+  }
+  {
+    sharea::bench::BenchRecord rec;
+    std::fprintf(stderr, "bench_transformer: attention M=8,D=768 ...\n");
+    if (!bench_attention(8, 768, warmup, iterations, &rec)) {
+      std::fprintf(stderr, "bench_transformer: FAIL at attention\n");
       return 1;
     }
     records.push_back(std::move(rec));

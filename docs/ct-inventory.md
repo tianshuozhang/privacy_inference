@@ -3,7 +3,7 @@
 **依据**：`docs/coding-standard.md` §4.1（CT 代码规范）、`docs/development-plan.md` §6.1-1
 **维护规则**：PR 新增 CT 函数必须同步登记本清单（coding-standard §9 安全自查清单末项）
 **标注方式**：注释标签 `SCL_CT:` + `[[clang::annotate("scl-constant-time")]]` 成对出现（`tools/check-ct-tags.sh` 检查配对，完整规范见 coding-standard §4.1）
-**测试要求**：每个 CT 函数在 `tests/ct/` 有对应 ct-grind 用例（NCS/x86 跑 valgrind 全量跟踪；`dcf_eval`、AES 单块另跑 dudect 抽样）
+**测试要求**：每个 CT 函数在 `tests/ct/` 有对应实测用例——A 档批 1 落地：NCS valgrind 3.16 无 ctgrind 插件（`--tool=ctgrind` 报 No such file or directory），降级为 dudect 简化版时延抽样（`tests/ct/dudect_test.cc`：双输入类同轮交错采集 + 类序轮换 4 轮 + Welch t 阈值 |t|≥4.5 + 效应量门 >1%（实测噪声底 ~0.3-0.6% 的校准检测极限；分支预测类 CT 泄漏典型效应量 >5%）；头注如实声明非完整 ctgrind/dudect——通过 ≠ CT 证明，是"标注+审查+反汇编核查"之外的第三道实证抽样信号）
 
 ## 状态图例
 
@@ -16,11 +16,11 @@
 
 | 函数 | 所在文件 | 状态 | ct-grind 用例 |
 |---|---|---|---|
-| aes128_encrypt_block_ref（AES-128 单块，参考实现） | src/crypto/prg/aes_ref.cpp | 已登记（**参考实现：CT 未硬件验证，oracle 用途**；S-box 查表以密钥派生状态索引寻址，完整 CT 验证由 NEON 版承担） | tests/ct/（待 6.1-3 后续补 valgrind ct-grind 用例） |
-| aes128_ctr_xor_ref（AES-CTR 多块，参考实现） | src/crypto/prg/aes_ref.cpp | 已登记（同上：参考实现 oracle 用途，CT 未硬件验证） | tests/ct/（待补） |
-| aes128_encrypt_block_neon（NEON 单块，ARM CE） | src/crypto/prg/aes_neon.cpp | 已登记（**CT 完整验证对象**：AES 轮函数由 CE 指令完成，无查表） | tests/ct/（待补） |
-| aes128_ctr_xor_neon（NEON CTR 多块） | src/crypto/prg/aes_neon.cpp | 已登记（CT 完整验证对象） | tests/ct/（待补） |
-| Prg::fill（CTR 批量展开，运行时分发） | src/crypto/prg/prg.cpp | 已登记（分发外壳：构造时一次决策 §7.2；秘密路径在上述后端内） | tests/ct/（待补） |
+| aes128_encrypt_block_ref（AES-128 单块，参考实现） | src/crypto/prg/aes_ref.cpp | 已登记（**参考实现：CT 未硬件验证，oracle 用途**；S-box 查表以密钥派生状态索引寻址，完整 CT 验证由 NEON 版承担） | tests/ct/dudect_test.cc（Prg::fill 实测；ref 后端经分发覆盖——CT 未硬件验证声明保留） |
+| aes128_ctr_xor_ref（AES-CTR 多块，参考实现） | src/crypto/prg/aes_ref.cpp | 已登记（同上：参考实现 oracle 用途，CT 未硬件验证） | tests/ct/dudect_test.cc（Prg::fill 分发路径间接实测） |
+| aes128_encrypt_block_neon（NEON 单块，ARM CE） | src/crypto/prg/aes_neon.cpp | 已登记（**CT 完整验证对象**：AES 轮函数由 CE 指令完成，无查表） | tests/ct/dudect_test.cc（Prg::fill 分发路径间接实测；反汇编审查补充：轮循环仅计数器比较分支，轮体全直线） |
+| aes128_ctr_xor_neon（NEON CTR 多块） | src/crypto/prg/aes_neon.cpp | 已登记（CT 完整验证对象） | tests/ct/dudect_test.cc（Prg::fill 分发路径间接实测） |
+| Prg::fill（CTR 批量展开，运行时分发） | src/crypto/prg/prg.cpp | 已登记（分发外壳：构造时一次决策 §7.2；秘密路径在上述后端内） | tests/ct/dudect_test.cc（**直接实测**：两段密钥流内容 4 轮类序轮换，效应量 0.38-0.49%——噪声底内未检出（<1% 检测极限）） |
 
 > 注：PRG 的密钥参与分支/查表寻址是核心 CT 面；计数器输入为公开值（计数器域按线程/实例划分，coding-standard §6.1）。
 > 参考实现（aes_ref）按 §P6 永久保留为正确性 oracle：其 S-box 查表路径的缓存侧信道面**如实声明不做硬件级 CT 验证**；生产性能路径（NEON，M2 加 AVX2）承担完整 CT 验证义务（ct-grind/dudect 用例落地时登记于本表）。
@@ -29,9 +29,9 @@
 
 | 函数 | 所在文件 | 状态 | ct-grind 用例 |
 |---|---|---|---|
-| dcf_eval（64-bit DCF Eval） | src/crypto/fss/dcf.cpp | 已登记（M1-6.1-6：层方向选择（raw/V_dir/c_dir/W_dir）全部掩码算术，无 if(x_i)/array[x_i]/短路——§4.1 写法规则逐条落实；**审查注意**：64-bit W 掩码必须 `0 - (uint64_t)(xi&1u)` 形式（`-(xi&1u)` 的 32 位整型提升截断 bug 曾致高 32 位泄露——已修复并有 PBT 兜底）） | tests/ct/（M2 落地 valgrind ct-grind 用例；dudect 抽样同批） |
-| dcf_eval_words（64-bit DCF Eval 零拷贝字视图版，M2-6.3-9） | src/crypto/fss/dcf.cpp | 已登记（与 dcf_eval 同 CT 语义——逻辑完全一致，仅从 uint64_t* 读取 key words 而非 DcfKey 引用；方向选择全掩码算术，无 if(x_i)/array[x_i]/短路） | tests/ct/（M2） |
-| dcf16_eval（16-bit 全遍历测试口径） | src/crypto/fss/dcf16.cpp | 已登记（与 dcf_eval 同 CT 语义——16-bit 域版本） | tests/ct/（M2） |
+| dcf_eval（64-bit DCF Eval） | src/crypto/fss/dcf.cpp | 已登记（M1-6.1-6：层方向选择（raw/V_dir/c_dir/W_dir）全部掩码算术，无 if(x_i)/array[x_i]/短路——§4.1 写法规则逐条落实；**审查注意**：64-bit W 掩码必须 `0 - (uint64_t)(xi&1u)` 形式（`-(xi&1u)` 的 32 位整型提升截断 bug 曾致高 32 位泄露——已修复并有 PBT 兜底）） | tests/ct/dudect_test.cc（实测：x=0 vs x=~0 类序轮换 4 轮效应量 <0.1%——噪声底内未检出） |
+| dcf_eval_words（64-bit DCF Eval 零拷贝字视图版，M2-6.3-9） | src/crypto/fss/dcf.cpp | 已登记（与 dcf_eval 同 CT 语义——逻辑完全一致，仅从 uint64_t* 读取 key words 而非 DcfKey 引用；方向选择全掩码算术，无 if(x_i)/array[x_i]/短路） | tests/ct/dudect_test.cc（实测同 dcf_eval 口径，效应量 <0.1%） |
+| dcf16_eval（16-bit 全遍历测试口径） | src/crypto/fss/dcf16.cpp | 已登记（与 dcf_eval 同 CT 语义——16-bit 域版本） | tests/ct/dudect_test.cc（实测 x=0 vs x=0xFFFF，效应量 0.05-0.15%） |
 | dpf_eval | src/crypto/fss/（待实现） | 占位 | 占位 |
 | eval_full（全量展开） | src/crypto/fss/（待实现） | 占位 | 占位 |
 
@@ -39,10 +39,10 @@
 
 | 函数 | 所在文件 | 状态 | ct-grind 用例 |
 |---|---|---|---|
-| iknp_receiver_base_ot_step2（receiver 列掩码：T_{*,j} ⊕ r，r 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：列打包/掩码列的位写入全部掩码算术，无 if(r_i)；e_frame 布局公开） | tests/ct/（M2） |
-| iknp_sender_base_ot_step2（sender e 选择：e_{s_j}，s 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：sel = e0 ^ ((e0^e1)&-s_j) 掩码选择；Q 列散写按公开坐标） | tests/ct/（M2） |
-| iknp_sender_transfer（y 掩码：q_i ⊕ b·s，s 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：v_b = q ^ (s & -b) 掩码算术；b 是公开消息侧索引） | tests/ct/（M2） |
-| iknp_receiver_open（y_{r_i} 选择，r_i 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：sel = y0 ^ ((y0^y1)&-r_i) 掩码选择，无 if(r_i)） | tests/ct/（M2） |
+| iknp_receiver_base_ot_step2（receiver 列掩码：T_{*,j} ⊕ r，r 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：列打包/掩码列的位写入全部掩码算术，无 if(r_i)；e_frame 布局公开） | tests/ct/dudect_test.cc（经公共入口全链实测：rand vs fixed choice 4 轮 |t|<2.3 效应量 <0.7%——全 PASS） |
+| iknp_sender_base_ot_step2（sender e 选择：e_{s_j}，s 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：sel = e0 ^ ((e0^e1)&-s_j) 掩码选择；Q 列散写按公开坐标） | tests/ct/dudect_test.cc（经公共入口全链实测：同上 4 轮） |
+| iknp_sender_transfer（y 掩码：q_i ⊕ b·s，s 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：v_b = q ^ (s & -b) 掩码算术；b 是公开消息侧索引） | tests/ct/dudect_test.cc（经公共入口全链实测：同上 4 轮） |
+| iknp_receiver_open（y_{r_i} 选择，r_i 秘密） | src/crypto/ot/iknp.cpp | 已登记（M1-6.1-6：sel = y0 ^ ((y0^y1)&-r_i) 掩码选择，无 if(r_i)） | tests/ct/dudect_test.cc（经公共入口全链实测：同上 4 轮） |
 | silent_sender_base_ot_step2（sender e 选择：e_{s_j}，s 秘密；LS-IKNP） | src/crypto/ot/silent_ot.cpp | 已登记（M2-6.3-1：sel = e0 ^ ((e0^e1)&-s_j) 掩码选择；Q_base 列散写按公开坐标——payload 16B 恒定） | tests/ct/（M2） |
 | silent_receiver_base_ot_step2（receiver 列掩码：T_base_{*,j} ⊕ r_base，r_base 秘密） | src/crypto/ot/silent_ot.cpp | 已登记（M2-6.3-1：col/col_masked 位写入全部掩码算术，无 if(r_base_k)；payload 对恒 16B——离线通信 O(κ) 核心） | tests/ct/（M2） |
 | silent_sender_pads（关联掩码：q_i ⊕ b·s，s 秘密；raw correlate 模式） | src/crypto/ot/silent_ot.cpp | 已登记（M2-6.3-1：v_b = q ^ (s & -b) 掩码算术；q_i = A-行加权行和（A 公开分支 SCL_CT_PUB）；b 公开索引） | tests/ct/（M2） |

@@ -14,18 +14,17 @@
 //       He et al. CIFAR-10 ResNet）；
 //    b) 无 BatchNorm（BN 需 running mean/var 的安全协议——M3 范围）；
 //       bias 直接并入 conv（conv.h 的 kPublicConst bias 参数）；
-//    c) **MaxPool 用 AvgPool 替代**（M2 GC 比较后端已就绪但 MaxPool kernel
-//       未封装为 ops 壳——AvgPool 是纯 share 代数，pool.h 已实现）；
-//       精度差异如实标注——AvgPool 与 MaxPool 在 ReLU 后的正值域上行为
-//       不同（Avg 取均值、Max 取最大），合成数据下对拍语义不受影响
-//       （对拍检验的是协议 vs 明文同式一致性，非真实精度）；
+//    c) **MaxPool 一等 kernel 化（B 档批 2 划销 M2 债务"MaxPool 用 AvgPool
+//       替代"）**：SecureMaxPool（max = b + ReLU(a−b) 的锦标赛归约——
+//       maxpool.h；协议精确，明文同式对拍 exact-match）。此前 AvgPool 替代
+//       的降级声明划销；
 //    d) BasicBlock: conv3x3→ReLU→conv3x3→shortcut(add)→ReLU；
 //       downsample shortcut 用 1x1 conv（stride 匹配）；
 //    e) 4 个 stage（layer1~4，每 stage 2 个 BasicBlock）；
-//    f) avgpool 4x4 + fc 512→10。
+//    f) maxpool 4x4 + fc 512→10。
 //
 // 4. **性能简化（NCS 无 GPU，完整 ResNet-18 两方仿真慢）**：
-//    默认跑**缩小版**（--mini）：conv1 + layer1(1 block) + avgpool2x2 + fc。
+//    默认跑**缩小版**（--mini）：conv1 + layer1(1 block) + maxpool2x2 + fc。
 //    可选 --full 跑完整 ResNet-18（可能很慢——长跑任务，禁止轮询）。
 //    缩小版验证全链路通（conv→relu→pool→fc 定点链对拍），完整版为可选延伸。
 //
@@ -52,7 +51,7 @@
 #include "crypto/prg/prg.h"
 #include "ops/conv/conv.h"
 #include "ops/matmul/matmul.h"
-#include "ops/pool/pool.h"
+#include "ops/pool/maxpool.h"
 #include "ops/relu/relu.h"
 #include "runtime/party_ctx.h"
 #include "share/arithmetic.h"
@@ -67,9 +66,9 @@
 #include "ops/backends/ot/matmul_ot.h"
 
 using namespace sharea;
-using sharea::ops::SecureAvgPool;
 using sharea::ops::SecureConv;
 using sharea::ops::SecureMatMul;
+using sharea::ops::SecureMaxPool;
 using sharea::ops::SecureReLU;
 using sharea::test::sim::SimPair;
 
@@ -105,13 +104,13 @@ struct FcLayer {
   std::uint32_t in_f, out_f;
 };
 
-// 缩小版层序：conv1 + avgpool2x2 + fc（验证全链路通的最小形态）
-// **简化决策**：mini 模式只跑 conv1 → relu → avgpool2x2 → fc（1 个 conv 层）。
+// 缩小版层序：conv1 + maxpool2x2 + fc（验证全链路通的最小形态）
+// **简化决策**：mini 模式只跑 conv1 → relu → maxpool2x2 → fc（1 个 conv 层）。
 // 不跑 layer1 block（block 含 2 conv + shortcut add + 2 relu——64 通道的
 // ReLU n=64*32*32=65536 在 M2 FSS DCF 参考实现下需数百秒，NCS 无 GPU 太慢；
 // mini 用 8 通道进一步缩小：conv 输出 8*32*32=8192，ReLU 可控）。
 // conv1: 3->8, 3x3, s1, p1（8 通道——非标准 64，验证用最小形态）
-// avgpool 2x2 (32->16)
+// maxpool 2x2 (32->16)
 // fc: 8*16*16=2048 -> 10
 
 // 完整版层序（与 gen_data.py 一致）
@@ -204,8 +203,8 @@ bool load_data(const char* path, WeightData* out, bool full_mode) {
   }
 
   // fc 权重
-  // 完整版：fc 输入 = 512（avgpool 4x4 后 1x1 展平）
-  // 缩小版：fc 输入 = 64 * 16 * 16 = 16384（avgpool 2x2 后 16x16 展平）
+  // 完整版：fc 输入 = 512（maxpool 4x4 后 1x1 展平）
+  // 缩小版：fc 输入 = 64 * 16 * 16 = 16384（maxpool 2x2 后 16x16 展平）
   // gen_data.py 始终写 fc(512, 10)——缩小版的 fc 输入维度不匹配！
   // **简化决策**：缩小版不加载 gen_data 的 fc（维度不匹配），而是在 C++ 内
   // 合成一个小 fc（64*16*16 -> 10，固定种子 PRG 生成），避免 gen_data 分叉。
@@ -280,56 +279,34 @@ std::vector<std::int64_t> plain_relu(const std::vector<std::int64_t>& x) {
   return y;
 }
 
-// 明文 AvgPool 2x2（k=4，pow2 路径——trunc log2(4)=2 位）
-std::vector<std::int64_t> plain_avgpool_2x2(
+// 明文 MaxPool（任意 k_h×k_w 窗口——协议精确，exact-match 对拍同式）
+std::vector<std::int64_t> plain_maxpool(
     const std::vector<std::int64_t>& x, std::uint32_t channels,
-    std::uint32_t in_h, std::uint32_t in_w, std::uint32_t& out_h,
-    std::uint32_t& out_w) {
-  out_h = in_h / 2;
-  out_w = in_w / 2;
+    std::uint32_t in_h, std::uint32_t in_w, std::uint32_t k_h,
+    std::uint32_t k_w, std::uint32_t& out_h, std::uint32_t& out_w) {
+  out_h = in_h / k_h;
+  out_w = in_w / k_w;
   std::vector<std::int64_t> y(static_cast<std::size_t>(channels) * out_h * out_w);
   for (std::uint32_t c = 0; c < channels; ++c) {
     for (std::uint32_t oh = 0; oh < out_h; ++oh) {
       for (std::uint32_t ow = 0; ow < out_w; ++ow) {
-        std::int64_t sum = 0;
-        for (std::uint32_t kh = 0; kh < 2; ++kh) {
-          for (std::uint32_t kw = 0; kw < 2; ++kw) {
-            sum += x[(static_cast<std::size_t>(c) * in_h +
-                      static_cast<std::size_t>(oh) * 2 + kh) *
-                         in_w +
-                     static_cast<std::size_t>(ow) * 2 + kw];
+        std::int64_t m = x[(static_cast<std::size_t>(c) * in_h +
+                            static_cast<std::size_t>(oh) * k_h) *
+                               in_w +
+                           static_cast<std::size_t>(ow) * k_w];
+        for (std::uint32_t kh = 0; kh < k_h; ++kh) {
+          for (std::uint32_t kw = 0; kw < k_w; ++kw) {
+            const std::int64_t v =
+                x[(static_cast<std::size_t>(c) * in_h +
+                    static_cast<std::size_t>(oh) * k_h + kh) *
+                       in_w +
+                   static_cast<std::size_t>(ow) * k_w + kw];
+            if (v > m) {
+              m = v;
+            }
           }
         }
-        // floor(sum/4) = sum >> 2（pow2 路径，与协议同式）
-        y[(static_cast<std::size_t>(c) * out_h + oh) * out_w + ow] = sum >> 2;
-      }
-    }
-  }
-  return y;
-}
-
-// 明文 AvgPool 4x4（k=16，pow2 路径——trunc log2(16)=4 位）
-[[maybe_unused]]
-std::vector<std::int64_t> plain_avgpool_4x4(
-    const std::vector<std::int64_t>& x, std::uint32_t channels,
-    std::uint32_t in_h, std::uint32_t in_w, std::uint32_t& out_h,
-    std::uint32_t& out_w) {
-  out_h = in_h / 4;
-  out_w = in_w / 4;
-  std::vector<std::int64_t> y(static_cast<std::size_t>(channels) * out_h * out_w);
-  for (std::uint32_t c = 0; c < channels; ++c) {
-    for (std::uint32_t oh = 0; oh < out_h; ++oh) {
-      for (std::uint32_t ow = 0; ow < out_w; ++ow) {
-        std::int64_t sum = 0;
-        for (std::uint32_t kh = 0; kh < 4; ++kh) {
-          for (std::uint32_t kw = 0; kw < 4; ++kw) {
-            sum += x[(static_cast<std::size_t>(c) * in_h +
-                      static_cast<std::size_t>(oh) * 4 + kh) *
-                         in_w +
-                     static_cast<std::size_t>(ow) * 4 + kw];
-          }
-        }
-        y[(static_cast<std::size_t>(c) * out_h + oh) * out_w + ow] = sum >> 4;
+        y[(static_cast<std::size_t>(c) * out_h + oh) * out_w + ow] = m;
       }
     }
   }
@@ -457,8 +434,8 @@ Result<AdditiveShareZ64Plain> conv_layer_step(
   return Result<AdditiveShareZ64Plain>::ok(std::move(rs.value()));
 }
 
-// 单 avgpool 层协议步
-Result<AdditiveShareZ64Plain> pool_step(PartyCtx& ctx, SecureAvgPool& pool,
+// 单 maxpool 层协议步
+Result<AdditiveShareZ64Plain> pool_step(PartyCtx& ctx, SecureMaxPool& pool,
                                          AdditiveShareZ64Plain&& cur) {
   std::vector<InputArg> args;
   args.push_back(InputArg::from_share(Share(std::move(cur))));
@@ -656,7 +633,7 @@ int main(int argc, char** argv) {
   std::vector<std::uint64_t> fc_w_u;
   std::uint32_t fc_in = 0;
   if (!full_mode) {
-    // 缩小版：conv1(3->8, 3x3 s1 p1, 32x32) -> relu -> avgpool2x2 -> 8x16x16
+    // 缩小版：conv1(3->8, 3x3 s1 p1, 32x32) -> relu -> maxpool2x2 -> 8x16x16
     // -> 展平 2048 -> fc(2048, 10)
     fc_in = 8 * 16 * 16;  // 2048
     // 合成权重（固定种子 PRG，|W| < 2^8 小幅值——与 conv 测试同口径）
@@ -716,15 +693,21 @@ int main(int argc, char** argv) {
     cur_c = L.out_c;
   }
 
-  // avgpool 物料（trunc 在 pool 输出上执行——大小 = C * out_h * out_w）
-  // 缩小版：avgpool 2x2（log2(4)=2 位 trunc），输出 = cur_c * (cur_h/2) * (cur_w/2)
-  // 完整版：avgpool 4x4（log2(16)=4 位 trunc），输出 = cur_c * (cur_h/4) * (cur_w/4)
+  // maxpool 物料（relu-fss 关联物料——maxpool.h 账单：(k−1)·W 份按轮批量；
+  // W = 窗口数 = C·out_h·out_w）。
+  // 缩小版：maxpool 2x2（k=4：3 比较/窗口，2 轮），输出 = cur_c·(cur_h/2)·(cur_w/2)
+  // 完整版：maxpool 4x4（k=16：15 比较/窗口，4 轮），输出 = cur_c·(cur_h/4)·(cur_w/4)
   {
     const std::uint32_t pool_kh = full_mode ? 4 : 2;
-    const std::uint32_t pool_bits = full_mode ? 4 : 2;
-    const std::size_t pool_out_n =
-        static_cast<std::size_t>(cur_c) * (cur_h / pool_kh) * (cur_w / pool_kh);
-    sim.dealer_put_trunc(1, pool_out_n, pool_bits);
+    const std::uint32_t pool_kw = pool_kh;
+    const std::size_t w_count = static_cast<std::size_t>(cur_c) *
+                                (cur_h / pool_kh) * (cur_w / pool_kw);
+    std::uint32_t cur = pool_kh * pool_kw;
+    while (cur > 1) {
+      const std::uint32_t pairs = cur / 2;
+      sim.dealer_put_relu(1, w_count * pairs);
+      cur = pairs + (cur % 2);
+    }
   }
 
   // fc 物料
@@ -740,7 +723,7 @@ int main(int argc, char** argv) {
     AdditiveShareZ64Plain cur = std::move(x_half);
     std::uint32_t ch = kImgH, cw = kImgW;
 
-    // ---- 缩小版：conv1 -> relu -> avgpool2x2 -> fc ----
+    // ---- 缩小版：conv1 -> relu -> maxpool2x2 -> fc ----
     if (!full_mode) {
       // conv1（3->8, 3x3, s1, p1）
       {
@@ -758,12 +741,12 @@ int main(int argc, char** argv) {
         ch = conv.out_h();
         cw = conv.out_w();
       }
-      // avgpool 2x2（8 通道，32->16）
+      // maxpool 2x2（8 通道，32->16）
       {
-        SecureAvgPool pool(sharea::ops::PoolParams{8, ch, cw, 2, 2});
+        SecureMaxPool pool(sharea::ops::MaxPoolParams{8, ch, cw, 2, 2}, "fss");
         if (!pool.valid() || pool.offline(ctx).is_err()) {
           return Result<std::vector<Share>>::err(
-              {sharea::SclErrorCode::kInternal, "avgpool offline failed"});
+              {sharea::SclErrorCode::kInternal, "maxpool offline failed"});
         }
         auto y = pool_step(ctx, pool, std::move(cur));
         if (y.is_err()) return Result<std::vector<Share>>::err(y.error());
@@ -911,12 +894,12 @@ int main(int argc, char** argv) {
       }
     }
 
-    // avgpool 4x4
+    // maxpool 4x4
     {
-      SecureAvgPool pool(sharea::ops::PoolParams{cur_c, ch, cw, 4, 4});
+      SecureMaxPool pool(sharea::ops::MaxPoolParams{cur_c, ch, cw, 4, 4}, "fss");
       if (!pool.valid() || pool.offline(ctx).is_err()) {
         return Result<std::vector<Share>>::err(
-            {sharea::SclErrorCode::kInternal, "avgpool4x4 offline failed"});
+            {sharea::SclErrorCode::kInternal, "maxpool4x4 offline failed"});
       }
       auto y = pool_step(ctx, pool, std::move(cur));
       if (y.is_err()) return Result<std::vector<Share>>::err(y.error());
@@ -963,13 +946,13 @@ int main(int argc, char** argv) {
 
   std::vector<std::int64_t> logits_p;
   if (!full_mode) {
-    // conv1 -> relu -> avgpool2x2 -> fc
+    // conv1 -> relu -> maxpool2x2 -> fc
     std::uint32_t oh, ow;
     auto cv1 = plain_conv_trunc(x_plain, conv_w_plain[0],
                                  conv_b_plain[0], layers[0], kImgH, kImgW,
                                  oh, ow);
     auto r1 = plain_relu(cv1);
-    auto pl1 = plain_avgpool_2x2(r1, 8, oh, ow, oh, ow);
+    auto pl1 = plain_maxpool(r1, 8, oh, ow, 2, 2, oh, ow);
     logits_p = plain_fc(pl1, mini_fc_w, mini_fc_b, fc_in, kNumClasses);
   } else {
     // 完整版 oracle（若协议未跑通则不执行——此处仅缩小版对拍）
@@ -1016,7 +999,7 @@ int main(int argc, char** argv) {
                                       sim.channel1().bytes_sent()));
   std::printf(
       "cifar_resnet: NOTE synthetic data (no CIFAR on NCS); "
-      "AvgPool replaces MaxPool (M2 debt); "
+      "MaxPool first-class (B-batch-2); "
       "no BatchNorm (M3 debt); mini mode = conv1+relu+pool+fc\n");
   return (match == 1 && (full_mode || max_abs_err == 0)) ? 0 : 1;
 }

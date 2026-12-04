@@ -20,6 +20,9 @@
 //      1-ulp 内）+ PBT 100 随机 token（r-mask 每轮新物料）；
 //    - 融合组：("lnfused","ot") 注册元数据 + matmul→LN 融合 vs 分步链
 //      reveal 对拍一致（M=2/K=3/N=8 固定 case + PBT 100）。
+// 6. [B 档批 2] Attention 对拍：单头 softmax(QK^T/√d)V 编排壳
+//    （M3 定位收尾；组合壳经注册表 matmul+softmax；M=8/D=64 固定 +
+//    PBT 10×M=8/D=16；容差 2^-5（softmax 2^-6 + 链式累积，见测试组注））。
 //
 // 形式：独立 assert main（对齐 ops_test.cc；GoogleTest 不引入）；固定种子 Prg。
 #include <cmath>
@@ -31,6 +34,7 @@
 #include <vector>
 
 #include "crypto/prg/prg.h"
+#include "ops/transformer/attention.h"
 #include "ops/transformer/embedding.h"
 #include "ops/transformer/gelu.h"
 #include "ops/transformer/layernorm.h"
@@ -50,9 +54,11 @@
 #include "ops/backends/ot/gelu_ot.h"
 #include "ops/backends/ot/layernorm_ot.h"
 #include "ops/backends/ot/ln_fused_ot.h"
+#include "ops/backends/ot/matmul_ot.h"
 #include "ops/backends/ot/softmax_ot.h"
 
 using namespace sharea;
+using sharea::ops::SecureAttention;
 using sharea::ops::SecureEmbedding;
 using sharea::ops::SecureGELU;
 using sharea::ops::SecureLayerNorm;
@@ -81,6 +87,10 @@ namespace {
 }();
 [[maybe_unused]] const volatile bool scl_tu_anchor_ln_fused_ot = [] {
   sharea::ops::backends::LayerNormFusedOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
+}();
+[[maybe_unused]] const volatile bool scl_tu_anchor_matmul_ot = [] {
+  sharea::ops::backends::MatMulOtBackend probe;
   return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 
@@ -1217,6 +1227,240 @@ void test_ln_fused_against_stepwise() {
   }
 }
 
+// ---- 11. Attention 协议执行核心（SimPair 双方 → reveal y，输出 scale 14 解码）----
+// 物料（attention.h 头注账单，M tokens、D 特征维）：
+//   triple_matmul(M, D, D) ×3 + triple_matmul(M, D, M) ×1 +
+//   triple_matmul(M, M, D) ×1 + softmax 逐 token（triple(17, M) ×M +
+//   trunc(8, M, 14) + trunc(8, M, 26) + trunc(1, M, 38)）+
+//   trunc(1, M·D, 14) ×4 + trunc(1, M·M, 28) ×1。
+bool run_attention(const std::vector<double>& x_in,  // M×D 行主序
+                   const std::vector<double>& wq,    // D×D 行主序（server 明文形态）
+                   const std::vector<double>& wk, const std::vector<double>& wv,
+                   std::uint32_t M, std::uint32_t D, std::uint32_t p,
+                   std::vector<double>* y_out) {
+  const unsigned scale = 14;
+  const std::size_t md = static_cast<std::size_t>(M) * D;
+  const std::size_t dd = static_cast<std::size_t>(D) * D;
+  const std::size_t mm = static_cast<std::size_t>(M) * M;
+  SimPair sim(scale);
+  // 物料账单（attention.h 头注——实际 acquire 口径）。
+  sim.dealer_put_triple_matmul(3, M, D, D);
+  sim.dealer_put_triple_matmul(1, M, D, M);
+  sim.dealer_put_triple_matmul(1, M, M, D);
+  for (std::uint32_t tok = 0; tok < M; ++tok) {
+    sim.dealer_put_triples(17, M);
+    sim.dealer_put_trunc(8, M, 14);
+    sim.dealer_put_trunc(8, M, 26);
+    sim.dealer_put_trunc(1, M, 38);
+  }
+  sim.dealer_put_trunc(4, md, 14);
+  sim.dealer_put_trunc(1, mm, 28);
+
+  // x 定点编码 + 份额拆分；Wq/Wk/Wv server kLocalPlain 形态（client 零份额）。
+  std::vector<std::uint64_t> xu(md), mask(md);
+  for (std::size_t i = 0; i < md; ++i) {
+    xu[i] = static_cast<std::uint64_t>(
+        static_cast<std::int64_t>(std::llround(x_in[i] * 16384.0)));
+    mask[i] = 0x5851F42D4C957F2DULL * (i + 1);
+  }
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mask.data(), md);
+  std::vector<std::uint64_t> wqu(dd), wku(dd), wvu(dd);
+  for (std::size_t i = 0; i < dd; ++i) {
+    wqu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(std::llround(wq[i] * 16384.0)));
+    wku[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(std::llround(wk[i] * 16384.0)));
+    wvu[i] = static_cast<std::uint64_t>(static_cast<std::int64_t>(std::llround(wv[i] * 16384.0)));
+  }
+
+  sharea::ops::AttentionParams params{M, D, p};
+  SecureAttention attn(params, "ot");
+  if (!attn.valid()) {
+    return false;
+  }
+  if (attn.offline(sim.ctx0()).is_err() || attn.offline(sim.ctx1()).is_err()) {
+    return false;
+  }
+
+  std::vector<Share> y0, y1;
+  auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.first))));
+    if (ctx.is_server()) {
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, wqu.data(), dd));
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, wku.data(), dd));
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, wvu.data(), dd));
+    } else {
+      SecretVec wz1(dd), wz2(dd), wz3(dd);  // client 零份额占位（kShare 形态）
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(wz1)))));
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(wz2)))));
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(wz3)))));
+    }
+    return attn.online(ctx, std::move(args));
+  };
+  auto run1 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.second))));
+    if (ctx.is_server()) {
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, wqu.data(), dd));
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, wku.data(), dd));
+      args.push_back(InputArg::from_plain(InputKind::kLocalPlain, wvu.data(), dd));
+    } else {
+      SecretVec wz1(dd), wz2(dd), wz3(dd);
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(wz1)))));
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(wz2)))));
+      args.push_back(InputArg::from_share(Share(AdditiveShareZ64Plain(std::move(wz3)))));
+    }
+    return attn.online(ctx, std::move(args));
+  };
+  sharea::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+  if (y0.empty() || y1.empty() || y0[0].size() != md) {
+    return false;
+  }
+  // 输出 scale = 14（attention.h scale 链）。
+  y_out->resize(md);
+  for (std::size_t i = 0; i < md; ++i) {
+    // SCL_WRAPAROUND: 环加法（reveal），有意环绕。
+    const std::uint64_t g = y0[0][i] + y1[0][i];
+    const std::int64_t g_signed = [&] {
+      if (g >= (std::uint64_t(1) << 63)) {
+        return static_cast<std::int64_t>(g - (std::uint64_t(1) << 63) * 2ULL);
+      }
+      return static_cast<std::int64_t>(g);
+    }();
+    (*y_out)[i] = static_cast<double>(g_signed) / 16384.0;  // 2^14
+  }
+  return true;
+}
+
+// Attention oracle：y = softmax(Q·K^T/(√d·2^p))·V（协议同一缩放语义——
+// attention.h 头注"语义声明"：p 的温度语义如实入 oracle）。
+std::vector<double> attention_ref(const std::vector<double>& x,
+                                   const std::vector<double>& wq,
+                                   const std::vector<double>& wk,
+                                   const std::vector<double>& wv, std::uint32_t M,
+                                   std::uint32_t D, std::uint32_t p) {
+  const std::size_t md = static_cast<std::size_t>(M) * D;
+  // Q/K/V = x·W（明文 double）。
+  auto proj = [&](const std::vector<double>& w) {
+    std::vector<double> q(md, 0.0);
+    for (std::uint32_t i = 0; i < M; ++i) {
+      for (std::uint32_t j = 0; j < D; ++j) {
+        double acc = 0.0;
+        for (std::uint32_t t = 0; t < D; ++t) {
+          acc += x[static_cast<std::size_t>(i) * D + t] *
+                 w[static_cast<std::size_t>(t) * D + j];
+        }
+        q[static_cast<std::size_t>(i) * D + j] = acc;
+      }
+    }
+    return q;
+  };
+  const std::vector<double> q = proj(wq);
+  const std::vector<double> k = proj(wk);
+  const std::vector<double> v = proj(wv);
+  const double temp = std::sqrt(static_cast<double>(D)) *
+                      std::ldexp(1.0, static_cast<int>(p));
+  std::vector<double> y(md);
+  for (std::uint32_t i = 0; i < M; ++i) {
+    // S 行 = Q_i·K^T/temp。
+    std::vector<double> s(M);
+    for (std::uint32_t j = 0; j < M; ++j) {
+      double acc = 0.0;
+      for (std::uint32_t t = 0; t < D; ++t) {
+        acc += q[static_cast<std::size_t>(i) * D + t] *
+               k[static_cast<std::size_t>(j) * D + t];
+      }
+      s[j] = acc / temp;
+    }
+    const std::vector<double> z = softmax_ref(s);
+    for (std::uint32_t j = 0; j < D; ++j) {
+      double acc = 0.0;
+      for (std::uint32_t t = 0; t < M; ++t) {
+        acc += z[t] * v[static_cast<std::size_t>(t) * D + j];
+      }
+      y[static_cast<std::size_t>(i) * D + j] = acc;
+    }
+  }
+  return y;
+}
+
+// ---- 12. Attention 明文对拍（单头 M=8、D=64 小形状；浮点容差预算推导：
+// 链 = 4×trunc（每次 ≤ 2^-15/元素）+ softmax（头注预算 2^-6）+ ·V 的定点
+// 舍入（Σ_M z·V 的 2^-14·M 累积 ~ 2^-11）——softmax 主导，预算 2^-6 对齐
+// softmax 组口径；·V 段经 softmax 域 (0,1) 加权（Σ z = 1）不放大 → 声明
+// 容差 2^-5 = 0.03125（softmax 2^-6 + 链式累积裕量）----
+void test_attention_against_plaintext() {
+  const std::uint32_t M = 8;
+  const std::uint32_t D = 64;
+  // x 幅值 O(1)、W 幅值 O(0.1)（σ_S = T/√d ≈ O(1)·O(0.1)·√D·(1/√D) = O(0.1)
+  // ——域内 p=0；固定种子 Prg）。
+  auto prg = make_test_prg(0xD8);
+  const std::size_t md = static_cast<std::size_t>(M) * D;
+  const std::size_t dd = static_cast<std::size_t>(D) * D;
+  std::vector<double> x(md), wq(dd), wk(dd), wv(dd);
+  {
+    std::vector<std::uint64_t> words(std::max(md, dd));
+    prg.fill(words.data(), md);
+    for (std::size_t i = 0; i < md; ++i) {
+      const double u = static_cast<double>(words[i] >> 8) /
+                       static_cast<double>(std::uint64_t(1) << 56);
+      x[i] = 2.0 * u - 1.0;  // (−1, 1)
+    }
+    for (int w = 0; w < 3; ++w) {
+      prg.fill(words.data(), dd);
+      std::vector<double>& wt = (w == 0) ? wq : (w == 1) ? wk : wv;
+      for (std::size_t i = 0; i < dd; ++i) {
+        const double u = static_cast<double>(words[i] >> 8) /
+                         static_cast<double>(std::uint64_t(1) << 56);
+        wt[i] = 0.2 * (u - 0.5);  // (−0.1, 0.1)
+      }
+    }
+  }
+  std::vector<double> y;
+  CHECK(run_attention(x, wq, wk, wv, M, D, 0, &y));
+  const std::vector<double> ref = attention_ref(x, wq, wk, wv, M, D, 0);
+  for (std::size_t i = 0; i < md; ++i) {
+    const double err = std::fabs(y[i] - ref[i]);
+    if (err >= 0.03125) {
+      std::fprintf(stderr, "transformer_test: attention i=%zu y=%.6f ref=%.6f\n",
+                   i, y[i], ref[i]);
+    }
+    CHECK(err < 0.03125);
+  }
+
+  // PBT：10 轮随机（M=8/D=16 缩小域、p=0 域内）。
+  {
+    const std::uint32_t Mp = 8, Dp = 16;
+    const std::size_t mdp = static_cast<std::size_t>(Mp) * Dp;
+    const std::size_t ddp = static_cast<std::size_t>(Dp) * Dp;
+    auto prg2 = make_test_prg(0xD9);
+    std::vector<std::uint64_t> words(std::max(mdp, ddp));
+    for (int iter = 0; iter < 10; ++iter) {
+      std::vector<double> xp(mdp), wqp(ddp), wkp(ddp), wvp(ddp);
+      prg2.fill(words.data(), mdp);
+      for (std::size_t i = 0; i < mdp; ++i) {
+        const double u = static_cast<double>(words[i] >> 8) /
+                         static_cast<double>(std::uint64_t(1) << 56);
+        xp[i] = 2.0 * u - 1.0;
+      }
+      for (int w = 0; w < 3; ++w) {
+        prg2.fill(words.data(), ddp);
+        std::vector<double>& wt = (w == 0) ? wqp : (w == 1) ? wkp : wvp;
+        for (std::size_t i = 0; i < ddp; ++i) {
+          const double u = static_cast<double>(words[i] >> 8) /
+                           static_cast<double>(std::uint64_t(1) << 56);
+          wt[i] = 0.2 * (u - 0.5);
+        }
+      }
+      std::vector<double> yr;
+      CHECK(run_attention(xp, wqp, wkp, wvp, Mp, Dp, 0, &yr));
+      const std::vector<double> refr = attention_ref(xp, wqp, wkp, wvp, Mp, Dp, 0);
+      for (std::size_t i = 0; i < mdp; ++i) {
+        CHECK(std::fabs(yr[i] - refr[i]) < 0.03125);
+      }
+    }
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -1230,6 +1474,7 @@ int main() {
   test_embedding_against_plaintext();
   test_ln_fused_against_stepwise();
   test_ln_fused_prescale();
+  test_attention_against_plaintext();
   if (g_failures == 0) {
     std::printf("transformer_test: PASS (all checks)\n");
     return 0;

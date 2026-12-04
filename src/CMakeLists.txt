@@ -245,13 +245,15 @@ add_library(scl_ops STATIC
   ops/conv/conv.cpp
   ops/matmul/matmul.cpp
   ops/pool/pool.cpp
+  ops/pool/maxpool.cpp
   ops/relu/relu.cpp
   ops/poly/poly.cpp
   ops/transformer/gelu.cpp
   ops/transformer/softmax.cpp
   ops/transformer/layernorm.cpp
   ops/transformer/embedding.cpp
-  ops/transformer/ln_fused.cpp)
+  ops/transformer/ln_fused.cpp
+  ops/transformer/attention.cpp)
 target_link_libraries(scl_ops PUBLIC scl_ops_backends scl_share scl_runtime scl_registry scl_utils)
 target_include_directories(scl_ops PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(scl_ops PUBLIC cxx_std_20)

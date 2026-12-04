@@ -10,13 +10,14 @@ numpy 生成**合成 BERT-mini 权重**（如实声明：合成权重非预训�
   - hidden = 768（BERT-base 同宽）；
   - 层数 = 2（BERT-base 12 层的缩小——两层足够验证层链 scale 语义）；
   - tokens M = 8（单句 8 token）；
-  - 每层：W1/W2（768×768）、γ1/β1、γ2/β2（两处 LayerNorm）；
+  - 每层：W1（attention 前 LN 投影）/Wq/Wk/Wv（attention QKV 投影）/
+    W2（FFN 前 LN 投影）（均 768×768）、γ1/β1、γ2/β2（两处 LayerNorm）；
   - 输出投影 W_out（768×1000）；
   - token embedding 表 T（1000×768）。
 
 分布（合成声明）：
   - T：N(0, 0.1)；
-  - W1/W2/W_out：N(0, 0.05)；
+  - W1/Wq/Wk/Wv/W2/W_out：N(0, 0.05)；
   - γ：Uniform(0.9, 1.1)；β：N(0, 0.02)；
   - token ids：固定 8 个（确定性，非随机——对拍可复现）。
 
@@ -26,6 +27,9 @@ numpy 生成**合成 BERT-mini 权重**（如实声明：合成权重非预训�
   data/tokens.bin     token ids（8 × uint64 little-endian）
   每层 l（0..1）：
   data/l{l}_w1.bin    768×768 float64
+  data/l{l}_wq.bin    768×768 float64（attention Q 投影）
+  data/l{l}_wk.bin    768×768 float64（attention K 投影）
+  data/l{l}_wv.bin    768×768 float64（attention V 投影）
   data/l{l}_w2.bin    768×768 float64
   data/l{l}_g1.bin    768 float64（γ1）
   data/l{}_b1.bin     768 float64（β1）
@@ -73,12 +77,18 @@ def main() -> int:
     # ---- 每层权重（2 层）----
     for l in range(NUM_LAYERS):
         w1 = rng.normal(0.0, np.sqrt(0.05), size=(HIDDEN, HIDDEN))
+        wq = rng.normal(0.0, np.sqrt(0.05), size=(HIDDEN, HIDDEN))
+        wk = rng.normal(0.0, np.sqrt(0.05), size=(HIDDEN, HIDDEN))
+        wv = rng.normal(0.0, np.sqrt(0.05), size=(HIDDEN, HIDDEN))
         w2 = rng.normal(0.0, np.sqrt(0.05), size=(HIDDEN, HIDDEN))
         g1 = rng.uniform(0.9, 1.1, size=HIDDEN)
         b1 = rng.normal(0.0, 0.02, size=HIDDEN)
         g2 = rng.uniform(0.9, 1.1, size=HIDDEN)
         b2 = rng.normal(0.0, 0.02, size=HIDDEN)
         write(f"l{l}_w1.bin", w1)
+        write(f"l{l}_wq.bin", wq)
+        write(f"l{l}_wk.bin", wk)
+        write(f"l{l}_wv.bin", wv)
         write(f"l{l}_w2.bin", w2)
         write(f"l{l}_g1.bin", g1)
         write(f"l{l}_b1.bin", b1)

@@ -215,8 +215,9 @@ inventory of constant-time obligations ([docs/ct-inventory.md](docs/ct-inventory
   n=8-only); LayerNorm Goldschmidt precision band [0.02, 2.9] with
   **automatic pre-scaling** (bind-time `prescale_bits` from plaintext-weight
   magnitude) — real pretrained weights are now handled.
-- MaxPool is not yet a first-class kernel (needs comparison-protocol
-  composition — the pieces landed in M2); AvgPool is the interim.
+- MaxPool is now a first-class kernel (`SecureMaxPool`, exact-match —
+  tournament `max(a,b) = b + ReLU(a−b)` over the fss ReLU backend);
+  the former AvgPool interim is retired.
 - Silent-OT triples carry **joint entropy ≤ κ−1 = 127 bits** per share
   vector (LS-IKNP information-theoretic bound, documented in
   `triple_ot_silent.h`); per-element hiding is 64-bit; use
@@ -232,7 +233,9 @@ inventory of constant-time obligations ([docs/ct-inventory.md](docs/ct-inventory
   parallelism. Adding a GPU backend = implement the dispatch interface +
   register; library core stays untouched.
 - BERT example is **BERT-mini with synthetic weights** (no HuggingFace on
-  the dev environment) and no attention segment yet.
+  the dev environment); the attention segment is single-head with a
+  prescale temperature 2^p (softmax Newton domain constraint — see
+  `attention.h` header for the honest derivation).
 
 ## Contributing
 

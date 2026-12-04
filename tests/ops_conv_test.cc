@@ -28,6 +28,7 @@
 
 #include "crypto/prg/prg.h"
 #include "ops/conv/conv.h"
+#include "ops/pool/maxpool.h"
 #include "ops/pool/pool.h"
 #include "registry/backend.h"
 #include "runtime/party_ctx.h"
@@ -38,17 +39,23 @@
 #include "utils/result.h"
 
 // 后端实现头（SCL_REGISTER_BACKEND 所在 TU 的链接锚——ops_test.cc 同模式）。
+#include "ops/backends/fss/relu_fss.h"
 #include "ops/backends/ot/matmul_ot.h"
 
 using namespace sharea;
-using sharea::ops::SecureConv;
 using sharea::ops::SecureAvgPool;
+using sharea::ops::SecureConv;
+using sharea::ops::SecureMaxPool;
 using sharea::test::sim::SimPair;
 
 namespace {
 
 [[maybe_unused]] const volatile bool scl_tu_anchor_matmul_ot = [] {
   sharea::ops::backends::MatMulOtBackend probe;
+  return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
+}();
+[[maybe_unused]] const volatile bool scl_tu_anchor_relu_fss = [] {
+  sharea::ops::backends::ReluFssBackend probe;
   return probe.meta().security == sharea::SecurityLevel::kSemiHonest;
 }();
 
@@ -761,11 +768,167 @@ void test_lenet_conv_chain() {
 
 }  // namespace
 
+// ---- 6. MaxPool 对拍（协议精确——exact-match；组合壳经 ("relu","fss")）----
+// 物料账单（maxpool.h 头注）：relu 关联物料 (k−1)·W 份（逐轮批量）。
+bool run_maxpool(const sharea::ops::MaxPoolParams& p,
+                 const std::vector<std::int64_t>& x,
+                 std::vector<std::uint64_t>* y_revealed) {
+  const unsigned scale = 14;
+  SecureMaxPool pool(p, "fss");
+  if (!pool.valid()) {
+    return false;
+  }
+  const std::uint32_t oh = pool.out_h();
+  const std::uint32_t ow = pool.out_w();
+  const std::size_t w_count = static_cast<std::size_t>(p.channels) * oh * ow;
+  const std::uint32_t k = p.k_h * p.k_w;
+
+  SimPair sim(scale);
+  // relu-fss 关联物料（make_relu_material_pair；逐轮批量 n = W·pairs ——
+  // relu 一次 online(n) 消耗一份 shape(n) 物料，物料按轮批量给）。
+  {
+    std::uint32_t cur = k;
+    while (cur > 1) {
+      const std::uint32_t pairs = cur / 2;
+      sim.dealer_put_relu(1, static_cast<std::size_t>(w_count) * pairs);
+      cur = pairs + (cur % 2);
+    }
+  }
+
+  if (pool.offline(sim.ctx0()).is_err() || pool.offline(sim.ctx1()).is_err()) {
+    return false;
+  }
+
+  const std::size_t chw = static_cast<std::size_t>(p.channels) * p.in_h * p.in_w;
+  std::vector<std::uint64_t> xu(chw), mx(chw);
+  for (std::size_t i = 0; i < chw; ++i) {
+    xu[i] = static_cast<std::uint64_t>(x[i]);
+    mx[i] = kMaskSaltB * (i + 11);
+  }
+  auto xs = sharea::split_secret<Z64, Plain>(xu.data(), mx.data(), chw);
+
+  std::vector<Share> y0, y1;
+  auto run0 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.first))));
+    return pool.online(ctx, std::move(args));
+  };
+  auto run1 = [&](PartyCtx& ctx) -> Result<std::vector<Share>> {
+    std::vector<InputArg> args;
+    args.push_back(InputArg::from_share(Share(std::move(xs.second))));
+    return pool.online(ctx, std::move(args));
+  };
+  sharea::test::sim::run_pair_collect(&y0, &y1, sim.ctx0(), sim.ctx1(), run0, run1);
+  if (y0.empty() || y1.empty() || y0[0].size() != w_count) {
+    return false;
+  }
+  y_revealed->resize(w_count);
+  for (std::size_t i = 0; i < w_count; ++i) {
+    // SCL_WRAPAROUND: 环加法（reveal），有意环绕。
+    (*y_revealed)[i] = y0[0][i] + y1[0][i];
+  }
+  return true;
+}
+
+// 明文 MaxPool oracle（int64 定点域）。
+std::vector<std::int64_t> plain_maxpool(const std::vector<std::int64_t>& x,
+                                        const sharea::ops::MaxPoolParams& p,
+                                        std::uint32_t out_h, std::uint32_t out_w) {
+  std::vector<std::int64_t> y(static_cast<std::size_t>(p.channels) * out_h * out_w);
+  for (std::uint32_t c = 0; c < p.channels; ++c) {
+    for (std::uint32_t oh = 0; oh < out_h; ++oh) {
+      for (std::uint32_t ow = 0; ow < out_w; ++ow) {
+        std::int64_t m = x[(static_cast<std::size_t>(c) * p.in_h +
+                            static_cast<std::size_t>(oh) * p.k_h) *
+                               p.in_w +
+                           static_cast<std::size_t>(ow) * p.k_w];
+        for (std::uint32_t kh = 0; kh < p.k_h; ++kh) {
+          for (std::uint32_t kw = 0; kw < p.k_w; ++kw) {
+            const std::int64_t v =
+                x[(static_cast<std::size_t>(c) * p.in_h +
+                    static_cast<std::size_t>(oh) * p.k_h + kh) *
+                       p.in_w +
+                   static_cast<std::size_t>(ow) * p.k_w + kw];
+            if (v > m) {
+              m = v;
+            }
+          }
+        }
+        y[(static_cast<std::size_t>(c) * out_h + oh) * out_w + ow] = m;
+      }
+    }
+  }
+  return y;
+}
+
+void test_maxpool() {
+  auto prg = make_test_prg(0xC6);
+
+  // 2x2 窗口（k=4：锦标赛 3 比较/窗口——任务书口径）。
+  {
+    sharea::ops::MaxPoolParams p;
+    p.channels = 3;
+    p.in_h = 8;
+    p.in_w = 6;
+    p.k_h = 2;
+    p.k_w = 2;
+    const std::vector<std::int64_t> x = rand_fixed(
+        prg, static_cast<std::size_t>(p.channels) * p.in_h * p.in_w, 20);
+    std::vector<std::uint64_t> y;
+    CHECK(run_maxpool(p, x, &y));
+    const auto expect = plain_maxpool(x, p, p.in_h / p.k_h, p.in_w / p.k_w);
+    for (std::size_t i = 0; i < expect.size(); ++i) {
+      // exact-match（协议精确——maxpool.h 头注精度语义声明）。
+      CHECK(y[i] == static_cast<std::uint64_t>(expect[i]));
+    }
+    std::printf("ops_conv_test: maxpool 2x2: PASS\n");
+  }
+
+  // 2x3 窗口（k=6：奇元素轮空路径——5 比较/窗口）。
+  {
+    sharea::ops::MaxPoolParams p;
+    p.channels = 2;
+    p.in_h = 6;
+    p.in_w = 6;
+    p.k_h = 2;
+    p.k_w = 3;
+    const std::vector<std::int64_t> x = rand_fixed(
+        prg, static_cast<std::size_t>(p.channels) * p.in_h * p.in_w, 20);
+    std::vector<std::uint64_t> y;
+    CHECK(run_maxpool(p, x, &y));
+    const auto expect = plain_maxpool(x, p, p.in_h / p.k_h, p.in_w / p.k_w);
+    for (std::size_t i = 0; i < expect.size(); ++i) {
+      CHECK(y[i] == static_cast<std::uint64_t>(expect[i]));
+    }
+    std::printf("ops_conv_test: maxpool 2x3 (odd-bye path): PASS\n");
+  }
+
+  // 1x1 退化（k=1：恒等重排零轮）。
+  {
+    sharea::ops::MaxPoolParams p;
+    p.channels = 1;
+    p.in_h = 4;
+    p.in_w = 4;
+    p.k_h = 1;
+    p.k_w = 1;
+    const std::vector<std::int64_t> x = rand_fixed(
+        prg, static_cast<std::size_t>(p.channels) * p.in_h * p.in_w, 20);
+    std::vector<std::uint64_t> y;
+    CHECK(run_maxpool(p, x, &y));
+    const auto expect = plain_maxpool(x, p, 4, 4);
+    for (std::size_t i = 0; i < expect.size(); ++i) {
+      CHECK(y[i] == static_cast<std::uint64_t>(expect[i]));
+    }
+    std::printf("ops_conv_test: maxpool 1x1 (identity): PASS\n");
+  }
+}
+
 int main() {
   test_conv_against_plaintext();
   test_avgpool();
   test_lenet_conv_chain();
   test_im2col_pbt();
+  test_maxpool();
   if (g_failures == 0) {
     std::printf("ops_conv_test: PASS (all checks)\n");
     return 0;

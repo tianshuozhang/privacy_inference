@@ -44,7 +44,7 @@ add_subdirectory(examples)
 # ---- tools/check-*.sh 注册为 ctest 自定义测试 ----
 # 经 cmake -P 包装执行（跨平台找 bash；NCS 原生、Windows Git Bash 均可）。
 # 测试名与脚本名映射：check_random -> check-random.sh 等（下划线转连字符）。
-foreach(test_name IN ITEMS check_random check_stdout check_threads check_deps check_ct_tags)
+foreach(test_name IN ITEMS check_random check_stdout check_threads check_deps check_ct_tags check_self_contained)
   string(REPLACE "_" "-" script_name "${test_name}")
   add_test(
     NAME ${test_name}

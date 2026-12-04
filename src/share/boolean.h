@@ -28,6 +28,9 @@
 #include <cstdint>
 #include <utility>
 
+#include "share/arithmetic.h"  // RingTraits 主模板（<Bit> 特化的声明基——
+                                // 自包含修复：此前靠调用方字母序先 include
+                                // arithmetic.h 偶然成立）
 #include "share/auth.h"
 #include "utils/result.h"
 #include "utils/secure_wipe.h"
