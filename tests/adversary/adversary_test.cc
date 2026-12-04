@@ -25,6 +25,10 @@
 // 6. RSS 层（本集组 3）：真三方拓扑 + TamperChannel——回发校验轮
 //    （rss.h 帧序 ⑤⑥）检出被篡改帧（kVerificationFailed——协议内
 //    检出锚，比 fusion 链更早一层）。
+// 7. 拒绝服务面（本集组 4）：TamperChannel(kDropFrame)——帧被丢弃后
+//    对端 recv 永远等不到（DoS 注入效果断言，编排语义见组 4 头注）。
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdint>
 #include <thread>
@@ -438,6 +442,66 @@ int main() {
                 "verification detected frame tamper (kVerificationFailed) "
                 "-- in-protocol detection anchor (earlier than fusion "
                 "global reconciliation)\n");
+  }
+
+  // ==== 组 4：TamperChannel(kDropFrame)——拒绝服务面（DoS）注入效果断言 ====
+  // ============ 编排语义（头注声明——recv 无取消接口的诚实编排） ============
+  // kDropFrame 策略：帧被丢弃（不落底层）⟹ 对端 recv 永远等不到 ⟹ SimChannel
+  // recv 无限期阻塞（无超时路径——头注明示"超时策略属 TcpChannel"）。
+  // recv 是不可取消的阻塞调用：受害方跑在 std::thread 上，主测试无法"打断"
+  // 只能"事后解锁"——丢弃后发送一帧正常帧，受害方 recv 返回、线程 join。
+  // 编排（受控注入——丢帧 1 次后停手，否则受害方永远收不到解锁帧）：
+  //   1. 受害方（P1）在独立线程 recv 阻塞；
+  //   2. 恶意方（P0）经 TamperChannel(kDropFrame) send 第 1 帧 → 被丢弃
+  //      （P1 的 recv 不返回——DoS 注入生效）；
+  //   3. 主测试等 300ms 后断言"P1 仍未收到帧"（丢帧致死锁的实证断言
+  //      ——不是 bug，是注入效果的断言语义）；
+  //   4. 解锁：P0 侧换裸通道（丢弃计数已 1——TamperChannel 透传后续帧
+  //      会继续丢弃，故解锁帧绕开装饰器）send 第 2 帧 → P1 的 recv 返回
+  //      → 线程 join 优雅退出（无泄漏线程）。
+  // 断言面：a) 解锁前 received == 0（DoS 生效）；b) tampered_sends() == 1
+  // （恰好丢 1 帧）；c) 解锁后 received == 1 且内容逐字节一致（通道本体
+  // 无恙——丢的是注入效果，不是通道损坏）。
+  {
+    auto ch_pair = sharea::make_sim_channel_pair();
+    sharea::TamperChannel dropper(*ch_pair.first,
+                                  sharea::TamperPolicy::kDropFrame);
+    // 受害方状态：received 置位 = recv 返回（0 = 仍阻塞 = DoS 生效）。
+    std::atomic<int> received{0};
+    std::vector<std::uint8_t> got;
+    std::thread victim([&] {
+      auto r = ch_pair.second->recv();
+      if (r.is_ok()) {
+        got = std::move(r.value());
+        received.store(1, std::memory_order_release);
+      } else {
+        received.store(2, std::memory_order_release);
+      }
+    });
+    // 恶意第 1 帧：被丢弃（对端 recv 不返回）。
+    const std::uint8_t frame1[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    dropper.send(sharea::Buffer(frame1, frame1 + sizeof(frame1)));
+    // DoS 生效窗口：300ms 内 P1 必须仍未收到任何帧。
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    CHECK(received.load(std::memory_order_acquire) == 0);
+    CHECK(dropper.tampered_sends() == 1);
+    // 解锁：第 2 帧走裸通道（绕开丢弃装饰器——注入已断言完毕，恢复
+    // 正常送达以 join 受害线程；语义：丢帧攻击的效果是"对端停摆"，
+    // 停摆期间的正常帧被攻击者扣住——本编排里解锁帧即"攻击停止"）。
+    const std::uint8_t frame2[8] = {0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7};
+    ch_pair.first->send(sharea::Buffer(frame2, frame2 + sizeof(frame2)));
+    victim.join();
+    // 解锁后：收到的是解锁帧（第 1 帧已不可达——被丢弃即消灭）。
+    CHECK(received.load(std::memory_order_acquire) == 1);
+    bool match = (got.size() == sizeof(frame2));
+    for (std::size_t i = 0; match && i < got.size(); ++i) {
+      match = (got[i] == frame2[i]);
+    }
+    CHECK(match);
+    std::printf("adversary_test: TamperChannel(kDropFrame): victim recv "
+                "stalled (DoS effect asserted at 300ms); unlock frame via "
+                "bare channel; tampered_sends=1; dropped frame never "
+                "delivered\n");
   }
 
   if (g_failures == 0) {
