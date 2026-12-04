@@ -139,23 +139,6 @@ under n=8-calibrated z0). Full data:
 apples-to-apples framing; gap analysis is tracked honestly in
 [PROGRESS.md](PROGRESS.md).
 
-## Capability matrix (what works today, all ctest-verified)
-
-| capability | status | evidence |
-| --- | --- | --- |
-| 2PC operator kernels: MatMul · Conv · ReLU · AvgPool · GELU · Softmax · LayerNorm · Embedding · ln_fused | ✅ | 31 test suites; plaintext-exact or ULP-budgeted cross-checks |
-| 6 pluggable backends: ot · he (BFV/SEAL) · fss (DCF) · gc · poly · fusion (malicious-abort) | ✅ | registry lookup by one string; meta carries SecurityLevel |
-| Malicious security (designated-party, MAC-verified) + FSS cut-and-choose + adversary suite | ✅ | tamper detection 1−2⁻⁶⁴ measured; TamperChannel injection |
-| True 3-party RSS topology (dual-channel runtime) + TEE-preprocess (simulated) | ✅ | echo-verified broadcast; in-protocol frame-tamper detection |
-| Beaver triples from 3 interchangeable sources: dealer · IKNP-interactive · Silent-OT | ✅ | kernel online code unchanged across sources |
-| Offline/online as first-class citizen | ✅ | explicit MaterialPool + per-phase benchmark timing |
-| Security-level filter (no silent downgrade) | ✅ | semi-honest backend rejected in malicious pipeline (tested) |
-| End-to-end demos: MNIST LeNet · CIFAR ResNet-18 (mini) · BERT-mini | ✅ | plaintext-oracle matched |
-| Python bindings (pybind11) | ✅ | wheel builds; import + ops smoke-tested |
-| Micro-benchmark framework (scl-bench/1.1) | ✅ | op × backend × shape × network, bytes from IChannel counters |
-| GPU backends | 📐 designed-in, not benchmarked | dispatch seam ready (see honesty section) |
-| Real pretrained BERT-base weights · attention segment | 📋 roadmap | dev env has no HuggingFace; see honesty section |
-
 ## Architecture
 
 ```
