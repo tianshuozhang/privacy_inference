@@ -11,15 +11,18 @@
   6.5-5 FSS cut-and-choose（ddf0fa4：abort-with-prob≥1−2^-k 语义三处一致）；
   6.5-6/7 TEE+scheduler（6546197：模拟 TEE 物料源/SecurityLevel 过滤/链尾一致性）；
   6.5-8 adversary 集（801ac3a：四层注入检出实证）
-- **M4 debt**：6.5-4 档二 ZK 完整实现（研究级）/6.5-9 恶意档基准表（fusion vs ot 待 bench 扩展）/3PC 三方拓扑（runtime 双通道）/TamperChannel（M5）
+- **M4 备注**：3PC 拓扑/TamperChannel 已闭环（0f75b1b/ab6e3fe，见下方划销记录）
 - M3 第二轮（04afbf5）: ln_fused 算子融合（BLB 路线）+ LayerNorm/Embedding 对拍测试补齐 + **LayerNorm √2 增益 bug 修复**（根因：h=(3−u)/2 份额代数写成 −2·u_i 加倍预乘 → 不动点 √(2/v) 整体 √2 放大——实测 y/ref=1.4142 吻合锁定）+ 物料账单修正（trunc(s,1)×11/trunc(2s,1)×11）；干净树 ctest 23/23
 - **2026-12-02 namespace 迁移落地（98a1b30）**：全库 scl→sharea（125 文件），头守卫 SHAREA_*_H_，宏/CMake 目标保留 SCL_/scl_*；NCS ctest 23/23 绿；repo 已改名 libsharea（README v2 参考 CrypTen/MP-SPDZ 模式）
 - M3 第一轮: Transformer 四算子（GELU 偶函数饱和涌现+Chebyshev / Softmax Newton / LayerNorm Goldschmidt 10 轮 / Embedding 双 Beaver 行选择 m 不上信道）+ poly2 后端（7 段单项式基证明）+ VerifySession 直通；NCS 干净树 2ae4ff1 ctest 23/23 绿；数值验证 GELU 1.38e-4 / Softmax 6.1e-4
 - M2 验收记录: ctest 21/21 绿（NCS aarch64 干净树 7d0105e）；DCF 性能债修复 relu n=10^6 700s→1.88s（372×，exact-match 100%）；CIFAR ResNet-18(mini) 对拍 MATCH max err=0；HE(BFV) matmul 后端全量绿；Silent OT 离线通信 O(κ) 恒定；GC/edBits/确定性截断全绿
 - 已完成任务: 6.1-1 ~ 6.1-9 + M1 里程碑验收 + M2 全部（6.3-1/2-3/4/5/6/7-8/9）
 - M1 验收记录: ctest 15/15 绿（NCS，含 net_test 真实 TCP loopback 1001 帧/向）；MNIST fc 链 10/10 预测一致（100%）max|logit err|=0（合成数据，真数据为债务）；微基准出表（matmul 64³ 0.35ms / 128³ 3.7ms / 512×1024×512 2.63s；relu n=10³ 0.70s → n=10⁶ 700s——DCF 参考实现为 M2 优化点；全部 exact-match 100%，scl-bench/1.0 schema）；SEAL v4.7.3 aarch64 试编译+BFV 冒烟通过
-- 阻塞/债务: [重要：DCF Gen 隐私局限（研究级——eprint 2018/707 标准构造重写，网络封锁不可得）；**✅ 2026-12-03 债务批量清偿**：IKNP triple 接线（22e61d9）；A=softmax z0(n)+Goldschmidt 预缩放（77f60fd）；B=3PC 真拓扑+TamperChannel（0f75b1b）；C=Silent 直构 triple+IKNP NEON（12ce5f9，核心帧 3.67×）；**批次1=矩阵级 Silent triple+matmul-ot kernel 三物源接线**（83e7644——kernel 在线零改动，§5.3 机制三完整闭环）；README 定位强化（d57c951：三用户画像表+债务清偿数字表）；批次2=AVX2 后端+bench WAN/netem 字段（afb441d+b48a8ca）；**批次3=截断泄露面对比文档+CostModel 校准**（docs/truncation-comparison.md：概率 128× 通信低 vs 确定性低 s 位零泄露，实测 256 B vs 32768 B @ n=16/s=14；BackendMeta.cost 全后端按实测校准——comm 基线 matmul-ot 131072 B/64³、lat 基准 345 µs：gelu 22.0/1.36、softmax 25.5/0.68、layernorm 4.06/1.23、embedding 1.0/64.6、ln_fused 0.069/86.6、relu-fss 1.5/9.34、matmul-he 2048/82279（run_pair 探针实测 64³，aarch64 软 SEAL）、relu-gc 2.0/20.0、poly2 1.5/1.0、fusion 1.0/1.0（后三者协议推导待实测））；**已修复（dbb2ea0）**：bench 四驱动的 offline 顺序调用与 matmul-he offline 交互序交叉死锁（批次 3 实测暴露——he 后端从 futex 挂起变 99.8% CPU 真实计算、bench_relu 全套 RC=0 且 n=10⁶ 提速至 1.30s）；**剩余**：MNIST 真数据；MP-SPDZ 对拍；NP H=AES-PRF；check-self-contained.sh；clang 工具链；ct-grind/dudect；Z32 打包；relu_fss 零拷贝；online() malloc hook；auditwheel 合规；档二 ZK；DCF SIMD；kDropFrame 用例；Base OT DH 轻量化]
-- 上次全量验收: 2026-12-03 bench offline 死锁修复（dbb2ea0——四驱动改双线程，he 后端从 futex 挂起变 99.8% CPU 真实计算、bench_relu 全套 RC=0 且 n=10⁶ 提速至 1.30s；交互协议编排铁律在 bench 域兑现）；债务台账已同步划销该项
+- 阻塞/债务（2026-12-04 核实后仅列真实未解决项）: [
+  **研究级（需文献/大工程）**：①DCF Gen 隐私局限（eprint 2018/707 标准构造重写——网络封锁不可得原文，三次修复尝试失败回滚，修复路径见 dcf.h 头注）；②档二双方恶意 ZK（SMASH 路线）；
+  **可工程解决**：③softmax Newton 域扩至 ±3+（解 attention 温度拉平——真实权重 QK/√d 必超域，当前 p 档位语义=温度×2^p）；④MNIST/CIFAR 真实数据接入（NCS 无数据集——本地中转可解）；⑤MP-SPDZ 数值对拍执行（源码已中转就位 NCS，计划见 docs/cross-validation-plan.md 路线 1 静态提取<半天）；⑥NP Base OT 哈希 AES-PRF→SHA-256（小改动）；⑦Z32 环打包；⑧DCF SIMD 4 路批量；⑨online() malloc hook 计数；⑩auditwheel manylinux 合规；⑪恶意档 vs semi-honest 基准表（fusion/ot 待 bench 扩展）；⑫silent_ot 6 个 CT 函数入 dudect 覆盖
+  ]
+- **已清偿（2026-12-03~04，划销记录）**：IKNP/Silent triple 物源+矩阵级（22e61d9/12ce5f9/83e7644）；softmax z0(n)+Goldschmidt 预缩放（77f60fd）；3PC 真拓扑+TamperChannel 全策略（0f75b1b/ab6e3fe）；AVX2+SCHEMA v1.1+WAN 脚本（afb441d/b48a8ca）；截断对比文档+CostModel 校准（f8576c9/20476d5）；bench offline 死锁（dbb2ea0）；DH 轻量化三方案分析（ab6e3fe——X25519 推荐 8× 帧降）；dudect CT 实测 5 对象全 PASS+三重裁决设计（ce90944）；self-contained CI+boolean.h 真 bug 修复（ce90944）；MP-SPDZ 对拍计划（ce90944）；relu_fss 零拷贝核查结论"已零拷贝"（ab6e3fe）；kDropFrame 用例（ab6e3fe）；Attention/MaxPool 一等化+BERT-with-attention（ce90944）
 - M2 对标差距（§3.1 如实）：Pika ResNet-50 LAN ~1s——本库 relu-fss 1.88s/n=10^6（Pika ReLU ~1.5ms，差 3 个数量级——Pika 用 HE+专用 DCF 优化+GPU 级工程）；DCF 树遍历算法级优化（SIMD 4 路批量 AES）列 M3+ 性能项
 - 文档版本: v1.3（§5.3 IBackendKernel 修订：online 返回 Result、新增 bind()、指针计数）
 
