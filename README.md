@@ -39,8 +39,9 @@ RSS algebra layer, with three core properties:
    A security-level filter rejects backends below the pipeline's declared
    threat model (no silent security downgrades).
 
-It is **research-grade, not production-ready** — constant-time guarantees
-are still being hardened (see [docs/ct-inventory.md](docs/ct-inventory.md));
+It is **research-grade, not production-ready** — constant-time claims are
+backed by a three-layer evidence chain (mask-arithmetic review + CI tag
+checks + dudect-style timing measurement, all 5 measured objects PASS);
 the FSS Gen has a documented privacy limitation (see honesty section below).
 
 ## Who is this for & positioning
@@ -105,7 +106,7 @@ build steps are recorded in [docs/seal-trybuild-m1.md](docs/seal-trybuild-m1.md)
 | --- | --- | --- |
 | **M1** | 2PC base: AES-CTR PRG (NEON), Base OT + IKNP/KOS, Silent OT, DCF, additive shares, truncation, MatMul-ot + ReLU-fss, MNIST e2e, micro-bench framework | ✅ shipped |
 | **M2** | Conv (im2col), HE (BFV/SEAL) MatMul, GC comparison, edBits A↔B + deterministic truncation, CIFAR ResNet-18 (mini), Pika-caliber benchmarks, DCF 372× speedup | ✅ shipped |
-| **M3** | Transformer ops (GELU / Softmax / LayerNorm / Embedding), operator fusion (ln_fused), pybind11, BERT-mini e2e, transformer benches | ✅ shipped |
+| **M3** | Transformer ops (GELU / Softmax / LayerNorm / Embedding / Attention), operator fusion (ln_fused), MaxPool, pybind11, BERT-mini e2e (with attention), transformer benches | ✅ shipped |
 | **M4** | SPDZ MAC layer, 3PC RSS, designated-party malicious (Fusion), FSS cut-and-choose, simulated-TEE material source, security-level filter, adversary suite | ✅ core shipped (both-party ZK research-grade: debt) |
 | **M5** | Docs, tutorials, CI, wheel, Apache-2.0, 0.1.0 release | ✅ this release |
 
@@ -122,7 +123,8 @@ build steps are recorded in [docs/seal-trybuild-m1.md](docs/seal-trybuild-m1.md)
 | layernorm | ot | n=768 | 0.43 ms | 100 KB | 257 ULP@2¹⁴ / 0.999 |
 | embedding | ot | 1000×768 | 22 ms | 24.6 MB | exact 100% |
 | ln_fused | ot | 8×768×768 | 31 ms | 10.4 MB | 550 ULP@2¹⁴ / 0.951 |
-| BERT-mini e2e | ot | 2L·H768·V1000 | 320 ms | 260 MB | 540 ULP@2¹⁴ / 0.9999 |
+| attention | ot | M=8·D=768 | 116 ms | 29.3 MB | 6 ULP@2¹⁴ / 1.000 |
+| BERT-mini e2e (with attention) | ot | 2L·H768·V1000 | 522 ms | 319 MB | 0.177 abs / flat@4515 |
 
 **Post-release debt-paydown numbers** (same environment):
 
@@ -177,8 +179,12 @@ Every kernel PR must pass three layers (see
 3. **Real network** — cross-process TCP (`tests/net`).
 
 Crypto primitives carry NIST KATs (AES FIPS-197 / SP 800-38A), a 16-bit DCF
-full-domain sweep (65,536 points × 7 α × 3 Δ), KOS tamper detection, and an
-inventory of constant-time obligations ([docs/ct-inventory.md](docs/ct-inventory.md)).
+full-domain sweep (65,536 points × 7 α × 3 Δ), KOS tamper detection, and a
+constant-time evidence chain (mask-arithmetic review + CI tag checks +
+[dudect-style timing measurement](tests/ct/dudect_test.cc) over 5 measured
+objects, all PASS). Post-release, every published header is also
+self-containment-checked in CI (`tools/check-self-contained.sh` — which
+found and fixed a real latent bug in `share/boolean.h`).
 
 ## Documentation
 
