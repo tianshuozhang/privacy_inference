@@ -1,6 +1,7 @@
 # PROGRESS
 
-- 当前里程碑: **项目 0.1.0 发布完成（v0.1.0 tag，a401d5e）——M1~M5 全里程碑闭环**
+- 当前里程碑: **项目收尾完成（2026-12-04，612f50f）——0.1.0 发布 + 发布后三批债务清偿（A/B/C×3 全闭环）+ README 终审 + 仓库整理，全部 push。33 ctest 基线**
+- **发布后债务清偿总账（2026-12-03~04）**：IKNP/Silent triple 双物源+矩阵级（22e61d9/12ce5f9/83e7644）；softmax z0(n)+Goldschmidt 预缩放（77f60fd）；3PC 真拓扑+TamperChannel（0f75b1b）；AVX2+SCHEMA v1.1（afb441d/b48a8ca）；截断对比文档+CostModel 校准（f8576c9/20476d5）；bench offline 死锁修复（dbb2ea0）；DH 三方案分析+kDropFrame（ab6e3fe）；dudect CT 实测（5 对象全 PASS，三重裁决 12+ 轮固化）+ MP-SPDZ 对拍计划（源码中转就位）+ self-contained CI（发现 boolean.h 真 bug）+ Attention/MaxPool 一等化 + BERT-with-attention（ce90944）；README 终审+一次性脚本清理（612f50f）
 - **M5（a401d5e）**: LICENSE Apache-2.0 + NOTICE（三方逐一核对）/ Doxygen 配置 + docs/tutorial.md 三主题教程 / GitHub Actions x86 CI / wheel 实测构建（NCS pip wheel + import OK；auditwheel 合规 debt）/ README 终版（M1-M5 全 ✅、honesty section 扩）/ v0.1.0 tag
 - **M3 收尾（ad064ec）**: pybind11 绑定（NCS import/5 组单测 PASS；pybind11 3.1.0 RTTI/异常/PIC/lstdc++ 四坑实证记录）+ BERT-mini 端到端（对拍 proto≈oracle 320ms/260MB；**Goldschmidt 拒绝域发现**：合成权重 var 超精度带——sanctioned 公开预缩放解决，真实权重需重定标）+ bench_transformer/bench_bert（**softmax n=768 超域发现**：z0 按 n=8 定标需重定——M3+ debt）
 - **M4 已落地**（各任务独立提交，NCS ctest 逐项递增 24→29 全绿）：
